@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-03 (74) — Cartes et adresses : secours OpenStreetMap sans facturation Google
 
-- **Commit** : `<à compléter>` (branche `main`, poussé sur `origin`)
+- **Commit** : `561db02` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : fix / feat (recherche d'adresses & cartes)
 - **Objectif** : remédier à l'absence de facturation Google Maps et à la liste d'adresses limitée (Google Places Autocomplete plafonné à 5 prédictions, adresses de Kinshasa manquantes).
