@@ -26,7 +26,232 @@ function haversine(lat1: number, lng1: number, lat2: number, lng2: number): numb
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// ─── GET /autocomplete — Suggestions temps réel (comme Yango) ────────────────
+// ─── Secours OpenStreetMap (sans clé, sans facturation) ──────────────────────
+// Photon = autocomplete/POI, Nominatim = adresses exhaustives.
+// Les deux services sont publics : on les utilise avec un User-Agent explicite,
+// un cache court et un débit poli (Nominatim : 1 requête/seconde maximum).
+
+const OSM_CACHE_TTL_MS = 10 * 60 * 1000;
+const OSM_CACHE_MAX = 300;
+const osmCache = new Map<string, { at: number; results: OsmPlace[] }>();
+let lastNominatimAt = 0;
+
+type OsmPlace = {
+  id: string;
+  placeId?: string;
+  name: string;
+  description: string;
+  fullAddress?: string;
+  coordinates: { lat: number; lng: number };
+  distance?: number;
+  source: 'osm';
+};
+
+function normalizeQuery(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function photonSearch(
+  query: string,
+  lat: number,
+  lng: number,
+  limit = 20,
+): Promise<OsmPlace[]> {
+  const url = new URL('https://photon.komoot.io/api/');
+  url.searchParams.set('q', query);
+  url.searchParams.set('limit', String(limit));
+  url.searchParams.set('lang', 'fr');
+  url.searchParams.set('lat', String(lat));
+  url.searchParams.set('lon', String(lng));
+
+  const response = await fetch(url.toString(), {
+    headers: {
+      'User-Agent': 'SmartCabb/1.0 (https://smartcabb.com; contact@smartcabb.com)',
+      'Accept': 'application/json',
+    },
+  });
+  if (!response.ok) return [];
+  const data = await response.json();
+  const features = Array.isArray(data?.features) ? data.features : [];
+
+  return features
+    .map((feature: any) => {
+      const props = feature?.properties || {};
+      const coords = feature?.geometry?.coordinates || [];
+      const featureLng = Number(coords[0]);
+      const featureLat = Number(coords[1]);
+      if (!Number.isFinite(featureLat) || !Number.isFinite(featureLng)) return null;
+      if (props.countrycode && String(props.countrycode).toUpperCase() !== 'CD') return null;
+
+      const name = props.name || props.street || props.locality || props.city || query;
+      const parts = [
+        props.housenumber,
+        props.street,
+        props.district,
+        props.city,
+        props.state,
+        props.country,
+      ].filter(Boolean);
+      const description = Array.from(new Set(parts)).join(', ') || name;
+      const osmKey = props.osm_type && props.osm_id
+        ? `osm-${props.osm_type}-${props.osm_id}`
+        : `osm-${featureLat.toFixed(5)}-${featureLng.toFixed(5)}`;
+
+      return {
+        id: osmKey,
+        name,
+        description,
+        fullAddress: description,
+        coordinates: { lat: featureLat, lng: featureLng },
+        distance: haversine(lat, lng, featureLat, featureLng),
+        source: 'osm' as const,
+      };
+    })
+    .filter(Boolean) as OsmPlace[];
+}
+
+async function nominatimSearch(
+  query: string,
+  lat: number,
+  lng: number,
+  limit = 20,
+): Promise<OsmPlace[]> {
+  const wait = 1000 - (Date.now() - lastNominatimAt);
+  if (wait > 0) await sleep(wait);
+  lastNominatimAt = Date.now();
+
+  const url = new URL('https://nominatim.openstreetmap.org/search');
+  url.searchParams.set('format', 'jsonv2');
+  url.searchParams.set('q', query);
+  url.searchParams.set('limit', String(limit));
+  url.searchParams.set('countrycodes', 'cd');
+  url.searchParams.set('accept-language', 'fr');
+  url.searchParams.set('addressdetails', '1');
+  url.searchParams.set('dedupe', '1');
+  // Biais doux autour de Kinshasa : bounded=0 => n'exclut pas le reste du pays.
+  url.searchParams.set('viewbox', `${lng - 0.6},${lat + 0.6},${lng + 0.6},${lat - 0.6}`);
+  url.searchParams.set('bounded', '0');
+
+  const response = await fetch(url.toString(), {
+    headers: {
+      'User-Agent': 'SmartCabb/1.0 (https://smartcabb.com; contact@smartcabb.com)',
+      'Accept': 'application/json',
+    },
+  });
+  if (!response.ok) return [];
+  const data = await response.json();
+  const rows = Array.isArray(data) ? data : [];
+
+  return rows
+    .map((row: any) => {
+      const addr = row?.address || {};
+      if (addr.country_code && String(addr.country_code).toLowerCase() !== 'cd') return null;
+      const rowLat = Number(row?.lat);
+      const rowLng = Number(row?.lon);
+      if (!Number.isFinite(rowLat) || !Number.isFinite(rowLng)) return null;
+
+      const name = row.name || addr.road || addr.suburb || addr.city || row.display_name || query;
+      const description = row.display_name || name;
+      const id = row.osm_type && row.osm_id
+        ? `osm-${row.osm_type}-${row.osm_id}`
+        : `osm-${rowLat.toFixed(5)}-${rowLng.toFixed(5)}`;
+
+      return {
+        id,
+        name,
+        description,
+        fullAddress: description,
+        coordinates: { lat: rowLat, lng: rowLng },
+        distance: haversine(lat, lng, rowLat, rowLng),
+        source: 'osm' as const,
+      };
+    })
+    .filter(Boolean) as OsmPlace[];
+}
+
+function dedupeOsm(results: OsmPlace[]): OsmPlace[] {
+  const seen = new Set<string>();
+  const out: OsmPlace[] = [];
+  for (const result of results) {
+    const key = `${normalizeQuery(result.name)}|${result.coordinates.lat.toFixed(4)}|${result.coordinates.lng.toFixed(4)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(result);
+  }
+  return out;
+}
+
+/**
+ * Recherche OSM multi-source : Photon (rapide) puis Nominatim (exhaustif).
+ * Retourne jusqu'à 25 résultats, même si Google est indisponible.
+ */
+async function osmSearch(
+  query: string,
+  lat: number,
+  lng: number,
+): Promise<OsmPlace[]> {
+  const q = String(query || '').trim();
+  if (q.length < 2) return [];
+
+  const cacheKey = `${normalizeQuery(q)}|${lat.toFixed(2)}|${lng.toFixed(2)}`;
+  const cached = osmCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < OSM_CACHE_TTL_MS) {
+    return cached.results;
+  }
+
+  let photon: OsmPlace[] = [];
+  try {
+    photon = await photonSearch(q, lat, lng, 20);
+  } catch (error) {
+    console.warn('⚠️ [OSM/PHOTON]', error);
+  }
+
+  let nominatim: OsmPlace[] = [];
+  if (photon.length < 8) {
+    try {
+      nominatim = await nominatimSearch(q, lat, lng, 20);
+    } catch (error) {
+      console.warn('⚠️ [OSM/NOMINATIM]', error);
+    }
+  }
+
+  const mergedAll = dedupeOsm([...photon, ...nominatim]);
+  const withinKinshasa = mergedAll.filter((place) => (place.distance ?? 999) <= 80);
+  const scoped = withinKinshasa.length >= 1 ? withinKinshasa : mergedAll;
+
+  const normalizedQuery = normalizeQuery(q);
+  scoped.sort((a, b) => {
+    const score = (place: OsmPlace) => {
+      const name = normalizeQuery(place.name);
+      if (name === normalizedQuery) return 0;
+      if (name.startsWith(normalizedQuery)) return 1;
+      if (name.includes(normalizedQuery)) return 2;
+      return 3;
+    };
+    return score(a) - score(b) || (a.distance ?? 999) - (b.distance ?? 999);
+  });
+
+  const results = scoped.slice(0, 25);
+  if (osmCache.size > OSM_CACHE_MAX) {
+    const oldest = Array.from(osmCache.entries())
+      .sort((a, b) => a[1].at - b[1].at)
+      .slice(0, 50);
+    for (const [key] of oldest) osmCache.delete(key);
+  }
+  osmCache.set(cacheKey, { at: Date.now(), results });
+  return results;
+}
+
+// ─── GET /autocomplete — Suggestions temps réel (Google + secours OSM) ────────
 app.get('/autocomplete', async (c) => {
   try {
     const input = c.req.query('input') || c.req.query('query');
@@ -34,57 +259,58 @@ app.get('/autocomplete', async (c) => {
       return c.json({ predictions: [], results: [] });
     }
 
+    const userLat = Number(c.req.query('lat') || '-4.3276');
+    const userLng = Number(c.req.query('lng') || '15.3136');
     const apiKey = getApiKey();
-    if (!apiKey) {
-      console.error('❌ [AUTOCOMPLETE] Clé API manquante');
-      return c.json({ error: 'API key not configured', predictions: [], results: [] }, 500);
+    let googleResults: any[] = [];
+
+    if (apiKey) {
+      try {
+        const params = new URLSearchParams({
+          input: input.trim(),
+          location: `${userLat},${userLng}`,
+          radius: '50000',
+          components: 'country:cd',
+          language: 'fr',
+          types: 'geocode|establishment',
+          key: apiKey,
+        });
+        const response = await fetch(
+          `https://maps.googleapis.com/maps/api/place/autocomplete/json?${params}`,
+        );
+        const data = await response.json();
+        if (data.status === 'OK' && Array.isArray(data.predictions)) {
+          googleResults = data.predictions.map((p: any) => ({
+            id: p.place_id,
+            placeId: p.place_id,
+            name: p.structured_formatting?.main_text || p.description,
+            description: p.description,
+            coordinates: { lat: 0, lng: 0 },
+            source: 'google_autocomplete',
+          }));
+        } else if (data.status === 'REQUEST_DENIED') {
+          console.warn('⚠️ [AUTOCOMPLETE] Google refusé → secours OpenStreetMap');
+        }
+      } catch (error) {
+        console.warn('⚠️ [AUTOCOMPLETE] Google indisponible:', error);
+      }
     }
 
-    const userLat = c.req.query('lat') || '-4.3276';
-    const userLng = c.req.query('lng') || '15.3136';
-
-    console.log(`🔍 [AUTOCOMPLETE] "${input}" depuis (${userLat}, ${userLng})`);
-
-    // ✅ Google Places Autocomplete API
-    const params = new URLSearchParams({
-      input: input.trim(),
-      location:  `${userLat},${userLng}`,
-      radius:    '50000',          // 50 km autour de la position
-      components: 'country:cd',    // Restreindre à la RDC (Congo-Kinshasa)
-      language:  'fr',
-      types:     'geocode|establishment',
-      key:       apiKey,
-    });
-
-    const url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?${params}`;
-    const response = await fetch(url);
-    const data = await response.json();
-
-    console.log(`📡 [AUTOCOMPLETE] Status Google: ${data.status}, ${data.predictions?.length || 0} prédictions`);
-
-    if (data.status === 'REQUEST_DENIED') {
-      console.error('🔴 [AUTOCOMPLETE] REQUEST_DENIED:', data.error_message);
+    // Secours OSM systématique : même si Google répond, la liste Google est
+    // plafonnée à 5 prédictions. OSM apporte les adresses/rues manquantes.
+    const osmResults = await osmSearch(input, userLat, userLng).catch(() => []);
+    const seen = new Set<string>();
+    const merged: any[] = [];
+    for (const result of [...googleResults, ...osmResults]) {
+      const key = normalizeQuery(result.name) || result.id;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(result);
     }
 
-    if (!data.predictions || data.predictions.length === 0) {
-      // Aucun résultat autocomplete → essayer Text Search comme fallback
-      return c.json({ predictions: [], results: [] });
-    }
-
-    // Transformer les prédictions au format frontend
-    const results = data.predictions.slice(0, 10).map((p: any) => ({
-      id: p.place_id,
-      placeId: p.place_id,
-      name: p.structured_formatting?.main_text || p.description,
-      description: p.description,
-      // Coordonnées non disponibles ici → récupérées à la sélection via /place-details
-      coordinates: { lat: 0, lng: 0 },
-      source: 'google_autocomplete',
-    }));
-
-    console.log(`✅ [AUTOCOMPLETE] ${results.length} suggestions retournées`);
+    const results = merged.slice(0, 25);
+    console.log(`✅ [AUTOCOMPLETE] ${googleResults.length} Google + ${osmResults.length} OSM → ${results.length}`);
     return c.json({ predictions: results, results });
-
   } catch (error) {
     console.error('❌ [AUTOCOMPLETE] Erreur:', error);
     return c.json({ predictions: [], results: [], error: 'Erreur serveur' }, 500);
@@ -101,8 +327,9 @@ app.get('/search', async (c) => {
 
     const apiKey = getApiKey();
     if (!apiKey) {
-      console.error('❌ [SEARCH] Clé API manquante');
-      return c.json({ error: 'API key not configured', results: [] }, 500);
+      console.warn('⚠️ [SEARCH] Clé Google absente → recherche OpenStreetMap');
+      const osmResults = await osmSearch(query, userLatNum, userLngNum);
+      return c.json({ results: osmResults, status: 'OK', source: 'osm' });
     }
 
     const userLat = c.req.query('lat') || '-4.3276';
@@ -200,7 +427,7 @@ app.get('/search', async (c) => {
     let textSearchResults: any[] = [];
     const seenIds = new Set(autocompleteResults.map((r: any) => r.placeId));
 
-    if (autocompleteResults.length < 5) {
+    if (autocompleteResults.length < 10) {
       try {
         const searchVariants = [
           query,
@@ -265,16 +492,32 @@ app.get('/search', async (c) => {
     });
 
     // ═══════════════════════════════════════════════════
-    // ÉTAPE 4 : Fusionner et trier par distance
+    // ÉTAPE 4 : Secours OpenStreetMap (toujours, pour compléter)
+    // Google Autocomplete est plafonné à 5 prédictions ; OSM apporte
+    // les rues/adresses qui manquent, même sans facturation Google.
     // ═══════════════════════════════════════════════════
-    const allResults = [
-      ...autocompleteResults,
-      ...transformedTextSearch,
-    ].sort((a: any, b: any) => (a.distance ?? 999) - (b.distance ?? 999));
+    const osmResults = await osmSearch(query, userLatNum, userLngNum).catch(() => []);
 
-    const finalResults = allResults.slice(0, 15);
+    const seen = new Set<string>();
+    const merged: any[] = [];
+    for (const result of [...autocompleteResults, ...transformedTextSearch, ...osmResults]) {
+      const name = normalizeQuery(result.name);
+      if (!name) continue;
+      const lat = Number(result?.coordinates?.lat);
+      const lng = Number(result?.coordinates?.lng);
+      const key = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)
+        ? `${name}|${lat.toFixed(2)}|${lng.toFixed(2)}`
+        : name;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(result);
+    }
 
-    console.log(`🎯 [SEARCH] ${finalResults.length} résultats finaux pour "${query}"`);
+    merged.sort((a: any, b: any) => (a.distance ?? 999) - (b.distance ?? 999));
+
+    const finalResults = merged.slice(0, 25);
+
+    console.log(`🎯 [SEARCH] ${finalResults.length} résultats finaux pour "${query}" (Google: ${autocompleteResults.length + transformedTextSearch.length}, OSM: ${osmResults.length})`);
     if (finalResults.length > 0) {
       console.log('📋 Top 5:', finalResults.slice(0, 5).map((r: any) =>
         `${r.name} | ${r.distance !== undefined ? r.distance.toFixed(1) + ' km' : '?'}`
@@ -403,7 +646,48 @@ app.get('/reverse', async (c) => {
   }
 });
 
-// ─── GET /directions — Itinéraire ─────────────────────────────────────────────
+// ─── Secours OSRM (itinéraires sans clé Google) ──────────────────────────────
+async function osrmDirections(origin: string, destination: string): Promise<any | null> {
+  try {
+    const [oLat, oLng] = origin.split(',').map(Number);
+    const [dLat, dLng] = destination.split(',').map(Number);
+    if (![oLat, oLng, dLat, dLng].every(Number.isFinite)) return null;
+
+    const url = `https://router.project-osrm.org/route/v1/driving/${oLng},${oLat};${dLng},${dLat}?overview=full&geometries=geojson&steps=true`;
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'SmartCabb/1.0 (https://smartcabb.com; contact@smartcabb.com)',
+        'Accept': 'application/json',
+      },
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    const route = data?.routes?.[0];
+    if (data?.code !== 'Ok' || !route?.geometry?.coordinates?.length) return null;
+
+    const coordinates = route.geometry.coordinates.map(([lng, lat]: [number, number]) => ({ lat, lng }));
+    const leg = route.legs?.[0];
+    return {
+      distance: Number(route.distance) / 1000,
+      duration: Number(route.duration) / 60,
+      coordinates,
+      polyline: '',
+      steps: (leg?.steps || []).map((step: any) => ({
+        instruction: [step.maneuver?.type, step.name].filter(Boolean).join(' ') || 'Continuer',
+        distance: Number(step.distance) / 1000,
+        duration: Number(step.duration) / 60,
+        startLocation: coordinates[0],
+        endLocation: coordinates[coordinates.length - 1],
+      })),
+      source: 'osrm',
+    };
+  } catch (error) {
+    console.warn('⚠️ [OSRM]', error);
+    return null;
+  }
+}
+
+// ─── GET /directions — Itinéraire (Google puis secours OSRM) ─────────────────
 app.get('/directions', async (c) => {
   try {
     const origin      = c.req.query('origin');
@@ -415,9 +699,11 @@ app.get('/directions', async (c) => {
     }
 
     const apiKey = getApiKey();
-    if (!apiKey) return c.json({ error: 'API key not configured' }, 500);
-
-    console.log(`🚗 [DIRECTIONS] ${origin} → ${destination}`);
+    if (!apiKey) {
+      const fallback = await osrmDirections(origin, destination);
+      if (fallback) return c.json({ route: fallback, source: 'osrm' });
+      return c.json({ error: 'API key not configured' }, 500);
+    }
 
     const params = new URLSearchParams({
       origin,
@@ -435,7 +721,9 @@ app.get('/directions', async (c) => {
     const data = await response.json();
 
     if (data.status !== 'OK' || !data.routes?.length) {
-      console.error('❌ [DIRECTIONS] Error:', data.status, data.error_message);
+      console.error('❌ [DIRECTIONS] Google:', data.status, data.error_message);
+      const fallback = await osrmDirections(origin, destination);
+      if (fallback) return c.json({ route: fallback, source: 'osrm' });
       return c.json({ error: `Directions: ${data.status}` }, 500);
     }
 

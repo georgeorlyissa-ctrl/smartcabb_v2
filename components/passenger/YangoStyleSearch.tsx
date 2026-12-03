@@ -13,8 +13,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { toast } from '../../lib/toast';
 import { Input } from '../ui/input';
-import { motion, AnimatePresence } from '../../lib/motion';
-import { Search, MapPin, Clock, Star, X, Navigation, ChevronRight } from '../../lib/icons';
+import { motion } from '../../lib/motion';
+import { Search, Clock, Star, X, Navigation } from '../../lib/icons';
 import * as GoogleMapsService from '../../lib/google-maps-service';
 import { kinshasaPlacesDatabase, type LocalPlace } from '../../lib/kinshasa-places-database';
 
@@ -429,9 +429,9 @@ export function YangoStyleSearch({
     }
 
     const newRecent: SearchResult[] = [
-      { ...final, type: 'recent', source: 'recent' },
+      { ...final, type: 'recent' as const, source: 'recent' as const },
       ...recentSearches.filter(r => r.id !== final.id),
-    ].slice(0, 10);
+    ].slice(0, 10) as SearchResult[];
     setRecentSearches(newRecent);
     localStorage.setItem('smartcabb_recent_searches', JSON.stringify(newRecent));
 
@@ -599,7 +599,7 @@ export function YangoStyleSearch({
             <span className="text-[10px] text-gray-400">{results.length} résultat{results.length > 1 ? 's' : ''}</span>
             <div className="flex items-center gap-1">
               <span className="text-[10px] text-gray-400">Powered by</span>
-              <span className="text-[10px] font-semibold text-gray-500">Google Maps</span>
+              <span className="text-[10px] font-semibold text-gray-500">Google Maps & OpenStreetMap</span>
             </div>
           </div>
         </motion.div>

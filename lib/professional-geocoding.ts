@@ -26,7 +26,7 @@ export interface ProfessionalPlace {
   distance?: number;
   rating?: number;
   userRatingsTotal?: number;
-  source: 'google_maps' | 'local';
+  source: 'google_maps' | 'google_autocomplete' | 'google_textsearch' | 'osm' | 'local';
   placeId?: string;
 }
 

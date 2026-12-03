@@ -54,9 +54,9 @@ interface MapViewProps {
   userRole?: 'passenger' | 'driver';
   /**
    * Fournisseur de carte.
-   * - `auto` (défaut) : Google Maps, puis repli OpenStreetMap en cas d'échec ;
-   * - `osm` : OpenStreetMap directement (carte « intérimaire », sans clé/billing) ;
-   * - `google` : Google Maps uniquement.
+   * - `auto` (défaut) : OpenStreetMap (sans clé ni facturation Google) ;
+   * - `osm` : OpenStreetMap explicitement ;
+   * - `google` : Google Maps uniquement (si le billing Google est actif).
    */
   provider?: 'auto' | 'osm' | 'google';
   /** Itinéraires tracés sur la carte OSM (alternatives incluses). */
@@ -89,9 +89,10 @@ function looksLikeGoogleMapsFailure(filename?: string, message?: string): boolea
 }
 
 export function MapView(props: MapViewProps) {
-  // ✅ Par défaut on tente Google Maps ; `provider="osm"` force la carte
-  // intérimaire (OpenStreetMap) tant que la facturation Google n'est pas active.
-  const [useOpenStreetMap, setUseOpenStreetMap] = useState(props.provider === 'osm');
+  // ✅ Sans facturation Google, OpenStreetMap est le fournisseur par défaut.
+  // `provider="google"` force Google (si le billing est actif) ; `provider="osm"`
+  // force OpenStreetMap ; `auto` utilise OSM par défaut.
+  const [useOpenStreetMap, setUseOpenStreetMap] = useState(props.provider !== 'google');
   const providerRef = useRef(props.provider);
 
   useEffect(() => {
@@ -202,7 +203,7 @@ export function MapView(props: MapViewProps) {
         {/* Bandeau informatif — discret et dans le coin : il masquait auparavant
             le marqueur de destination sur les petites cartes. */}
         <div className="absolute top-2 left-2 bg-orange-500/90 text-white px-2 py-0.5 rounded-md shadow text-[10px] font-medium z-50 whitespace-nowrap pointer-events-none">
-          🗺️ Carte simplifiée
+          🗺️ OpenStreetMap
         </div>
 
         <OpenStreetMapView

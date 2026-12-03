@@ -1,12 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Input } from './ui/input';
-import { Card } from './ui/card';
-import { Button } from './ui/button';
 import { motion, AnimatePresence } from '../lib/motion';
-import { searchQuartiers, findNearbyQuartiers, QUARTIERS_KINSHASA, type Quartier } from '../lib/kinshasa-map-data';
-import { searchLocationsByCommune, getLocationTypeLabel, type Location } from '../lib/kinshasa-locations-database';
-import { searchProfessionalPlaces, getPlaceCoordinates, type ProfessionalPlace } from '../lib/professional-geocoding'; // 🆕 API PROFESSIONNELLE (Mapbox + Google)
+import { QUARTIERS_KINSHASA } from '../lib/kinshasa-map-data';
+import { KINSHASA_LOCATIONS } from '../lib/kinshasa-locations-database';
+import { searchProfessionalPlaces, getPlaceCoordinates, type ProfessionalPlace } from '../lib/professional-geocoding'; // 🆕 API PROFESSIONNELLE (Google + OSM)
 
 // Icônes inline (évite import lucide-react)
 const SearchIcon = ({ className }: { className?: string }) => (
@@ -37,6 +35,119 @@ interface Address {
   coordinates: { lat: number; lng: number };
   distance?: number; // 🆕 Distance en km depuis la position actuelle (comme Yango)
   placeId?: string; // 🆕 Pour Google Places (obtenir coordonnées plus tard)
+  source?: 'google' | 'osm' | 'local';
+}
+
+function normalizeSearchText(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const x =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((a.lat * Math.PI) / 180) *
+      Math.cos((b.lat * Math.PI) / 180) *
+      Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+
+function matchScore(name: string, query: string): number {
+  const n = normalizeSearchText(name);
+  const q = normalizeSearchText(query);
+  if (!q) return 3;
+  if (n === q) return 0;
+  if (n.startsWith(q)) return 1;
+  if (n.includes(q)) return 2;
+  return 3;
+}
+
+/**
+ * Recherche locale élargie : 800+ lieux de Kinshasa + quartiers.
+ * Contrairement à l'ancien fallback, elle est TOUJOURS fusionnée avec les
+ * résultats Google/OSM (et ne se limite plus à 5+5).
+ */
+function searchLocalAddresses(
+  query: string,
+  currentLocation?: { lat: number; lng: number },
+): Address[] {
+  const normalized = normalizeSearchText(query);
+  const tokens = normalized.split(/\s+/).filter((token) => token.length >= 2);
+  if (!tokens.length) return [];
+
+  const matches = (text: string) => {
+    const haystack = normalizeSearchText(text);
+    return tokens.every((token) => haystack.includes(token));
+  };
+
+  const results: Address[] = [];
+
+  for (const location of KINSHASA_LOCATIONS) {
+    if (!matches(`${location.nom} ${location.commune} ${location.quartier || ''} ${location.type}`)) continue;
+    results.push({
+      id: `local-${location.nom}-${location.lat}-${location.lng}`,
+      name: location.nom,
+      description: `${location.quartier ? `${location.quartier}, ` : ''}${location.commune}, Kinshasa`,
+      coordinates: { lat: location.lat, lng: location.lng },
+      distance: currentLocation ? distanceKm(currentLocation, location) : undefined,
+      source: 'local',
+    });
+  }
+
+  for (const quartier of QUARTIERS_KINSHASA) {
+    if (!matches(`${quartier.nom} ${quartier.commune}`)) continue;
+    results.push({
+      id: `quartier-${quartier.nom}-${quartier.lat}-${quartier.lng}`,
+      name: quartier.nom,
+      description: `${quartier.commune}, Kinshasa`,
+      coordinates: { lat: quartier.lat, lng: quartier.lng },
+      distance: currentLocation ? distanceKm(currentLocation, quartier) : undefined,
+      source: 'local',
+    });
+  }
+
+  const seen = new Set<string>();
+  return results
+    .filter((address) => {
+      const key = `${normalizeSearchText(address.name)}|${normalizeSearchText(address.description)}`;
+      if (!normalizeSearchText(address.name) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort(
+      (a, b) =>
+        matchScore(a.name, query) - matchScore(b.name, query) ||
+        (a.distance ?? 999) - (b.distance ?? 999),
+    )
+    .slice(0, 20);
+}
+
+function mergeAddresses(professional: Address[], local: Address[], query: string): Address[] {
+  const seen = new Set<string>();
+  const merged: Address[] = [];
+  for (const address of [...professional, ...local]) {
+    const name = normalizeSearchText(address.name);
+    if (!name) continue;
+    // Conserver les homonymes de communes différentes : clé = nom + position.
+    const key = `${name}|${address.coordinates.lat.toFixed(2)}|${address.coordinates.lng.toFixed(2)}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(address);
+  }
+  return merged
+    .sort(
+      (a, b) =>
+        matchScore(a.name, query) - matchScore(b.name, query) ||
+        (a.distance ?? 999) - (b.distance ?? 999),
+    )
+    .slice(0, 25);
 }
 
 interface AddressSearchInputProps {
@@ -66,6 +177,7 @@ export function AddressSearchInput({
   // ✅ Synchroniser SEULEMENT quand le parent change explicitement la valeur
   // (par exemple après un clear ou une réinitialisation)
   const isUserTypingRef = useRef(false);
+  const searchRequestRef = useRef(0);
   
   useEffect(() => {
     // Ne synchroniser que si l'utilisateur ne tape PAS actuellement
@@ -121,11 +233,11 @@ export function AddressSearchInput({
     // ✅ ÉTAPE 1: Mettre à jour le state local IMMÉDIATEMENT
     setInputValue(query);
     isUserTypingRef.current = true;
-    
+
     // ✅ ÉTAPE 2: Notifier le parent
     onChange?.(query);
-    
-    if (query.length < 1) {
+
+    if (query.trim().length < 1) {
       setSuggestions([]);
       setIsOpen(false);
       isUserTypingRef.current = false;
@@ -133,80 +245,57 @@ export function AddressSearchInput({
     }
 
     setIsLoading(true);
+    setIsOpen(true);
     updateDropdownPosition();
-    
-    // 🌍 RECHERCHE GOOGLE PLACES (Autocomplete + Text Search)
+
+    const requestId = ++searchRequestRef.current;
+
+    // 🌍 RECHERCHE GOOGLE + OPENSTREETMAP + BASE LOCALE
     setTimeout(async () => {
       const queryTrimmed = query.trim();
-      
-      console.log('🌍 ===== RECHERCHE ADRESSE DÉMARRÉE =====');
-      console.log(`🔍 Query: "${query}"`);
-      console.log(`📍 Position actuelle:`, currentLocation);
-      
+      if (!queryTrimmed || requestId !== searchRequestRef.current) return;
+
+      // Affichage local immédiat (réactivité) : les 800+ lieux de Kinshasa.
+      const immediateLocal = searchLocalAddresses(queryTrimmed, currentLocation);
+      if (immediateLocal.length > 0 && requestId === searchRequestRef.current) {
+        setSuggestions(immediateLocal);
+        setIsOpen(true);
+      }
+
       try {
-        // ✅ STRATÉGIE 1 : Google Places via le backend (Autocomplete + Text Search)
+        // Le backend fusionne déjà Google + Photon + Nominatim.
         const professionalResults = await searchProfessionalPlaces(queryTrimmed, currentLocation);
-        
-        console.log(`✅ Résultats Google Places: ${professionalResults.length}`);
-        
-        if (professionalResults.length > 0) {
-          const newSuggestions: Address[] = professionalResults.map((place) => ({
-            id: place.id,
-            name: place.name,
-            description: place.description,
-            coordinates: place.coordinates,
-            distance: place.distance,
-            placeId: place.placeId,
-          }));
-          
-          console.log(`🎯 ${newSuggestions.length} suggestions Google Places à afficher`);
-          setSuggestions(newSuggestions);
-          setIsOpen(true);
-          setIsLoading(false);
-          isUserTypingRef.current = false;
-          return;
-        }
+        if (requestId !== searchRequestRef.current) return;
 
-        // ✅ STRATÉGIE 2 : Base locale Kinshasa (fallback)
-        console.log('⚠️ Aucun résultat Google, fallback base locale Kinshasa');
-        const { searchQuartiers, QUARTIERS_KINSHASA } = await import('../lib/kinshasa-map-data');
-        const { searchLocationsByCommune } = await import('../lib/kinshasa-locations-database');
+        const professionalAddresses: Address[] = professionalResults.map((place: ProfessionalPlace) => ({
+          id: place.id,
+          name: place.name,
+          description: place.description,
+          coordinates: place.coordinates,
+          distance: place.distance,
+          placeId: place.placeId,
+          source: place.source === 'osm' ? 'osm' : 'google',
+        }));
 
-        const queryLower = queryTrimmed.toLowerCase();
-        const localQuartiers = searchQuartiers(queryLower);
-        const localLocations = searchLocationsByCommune(queryLower);
+        const localResults = searchLocalAddresses(queryTrimmed, currentLocation);
+        const merged = mergeAddresses(professionalAddresses, localResults, queryTrimmed);
 
-        const fallbackSuggestions: Address[] = [
-          ...localQuartiers.slice(0, 5).map((q: any) => ({
-            id: `quartier-${q.name}`,
-            name: q.name,
-            description: `${q.commune}, Kinshasa`,
-            coordinates: q.coordinates,
-            distance: undefined,
-          })),
-          ...localLocations.slice(0, 5).map((l: any) => ({
-            id: `location-${l.name}`,
-            name: l.name,
-            description: `${l.commune}, Kinshasa`,
-            coordinates: l.coordinates,
-            distance: undefined,
-          })),
-        ];
-
-        console.log(`📍 ${fallbackSuggestions.length} suggestions locales`);
-        setSuggestions(fallbackSuggestions);
-        setIsOpen(fallbackSuggestions.length > 0);
-        setIsLoading(false);
-        isUserTypingRef.current = false;
-        
+        console.log(`🎯 ${merged.length} suggestions (Google/OSM + local) pour "${queryTrimmed}"`);
+        setSuggestions(merged);
+        setIsOpen(merged.length > 0);
       } catch (error) {
         console.error('❌ Erreur recherche adresse:', error);
-        setSuggestions([]);
-        setIsOpen(false);
-        setIsLoading(false);
-        isUserTypingRef.current = false;
+        if (requestId !== searchRequestRef.current) return;
+        const fallback = searchLocalAddresses(queryTrimmed, currentLocation);
+        setSuggestions(fallback);
+        setIsOpen(fallback.length > 0);
+      } finally {
+        if (requestId === searchRequestRef.current) {
+          setIsLoading(false);
+          isUserTypingRef.current = false;
+        }
       }
-    }, 250); // Délai anti-spam réduit pour plus de réactivité
+    }, 250);
   };
 
   const handleAddressSelect = async (address: Address) => {
@@ -368,14 +457,14 @@ export function AddressSearchInput({
             }}
           />
           {inputValue && (
-            <Button
-              variant="ghost"
-              size="icon"
+            <button
+              type="button"
               onClick={clearSearch}
-              className="absolute right-1 top-1/2 transform -translate-y-1/2 w-8 h-8"
+              aria-label="Effacer la recherche"
+              className="absolute right-1 top-1/2 transform -translate-y-1/2 w-8 h-8 inline-flex items-center justify-center rounded-lg hover:bg-gray-100"
             >
               <XIcon className="w-4 h-4" />
-            </Button>
+            </button>
           )}
         </div>
       </div>

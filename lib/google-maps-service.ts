@@ -11,6 +11,7 @@
  */
 
 import { projectId, publicAnonKey } from '../utils/supabase/info';
+import { searchOSM, reverseOSM, osrmRoute, type OsmPlace } from './osm-geocoding';
 
 // URL du backend
 const BACKEND_URL = `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52`;
@@ -27,7 +28,7 @@ export interface GooglePlace {
   distance?: number;
   rating?: number;
   userRatingsTotal?: number;
-  source: 'google_maps';
+  source: 'google_maps' | 'google_autocomplete' | 'google_textsearch' | 'osm';
   placeId?: string;
   types?: string[];
 }
@@ -48,6 +49,33 @@ export interface GoogleRouteStep {
   endLocation: { lat: number; lng: number };
 }
 
+function normalizePlaceName(value: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function mergeWithOSM(primary: any[], osm: OsmPlace[]): any[] {
+  const seen = new Set<string>();
+  const merged: any[] = [];
+  for (const place of [...primary, ...osm]) {
+    const name = normalizePlaceName(place?.name);
+    if (!name) continue;
+    const lat = Number(place?.coordinates?.lat);
+    const lng = Number(place?.coordinates?.lng);
+    const key = Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)
+      ? `${name}|${lat.toFixed(2)}|${lng.toFixed(2)}`
+      : name;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(place);
+  }
+  return merged.slice(0, 25);
+}
+
 /**
  * 🔍 RECHERCHE D'ADRESSES AVEC GOOGLE PLACES API
  * 
@@ -61,6 +89,12 @@ export async function searchPlaces(
     console.log('⚠️ Query trop courte:', query);
     return [];
   }
+
+  const osmPromise = searchOSM(
+    query,
+    currentLocation?.lat ?? -4.3276,
+    currentLocation?.lng ?? 15.3136,
+  ).catch(() => [] as OsmPlace[]);
 
   console.log('🔍 ===== RECHERCHE GOOGLE PLACES API =====');
   console.log('📝 Query:', query);
@@ -104,7 +138,8 @@ export async function searchPlaces(
         console.error('❌ Erreur brute (non-JSON):', errorText);
       }
       
-      return [];
+      const osmResults = await osmPromise;
+      return mergeWithOSM([], osmResults);
     }
 
     const data = await response.json();
@@ -146,7 +181,8 @@ export async function searchPlaces(
     
     console.log('🔍 ===== FIN RECHERCHE =====');
     
-    return data.results || [];
+    const osmResults = await osmPromise;
+    return mergeWithOSM(data.results || [], osmResults);
 
   } catch (error) {
     console.error('❌ ===== ERREUR FATALE =====');
@@ -154,7 +190,8 @@ export async function searchPlaces(
     console.error('❌ Type:', error instanceof Error ? error.message : String(error));
     console.error('❌ Stack:', error instanceof Error ? error.stack : '');
     console.error('❌ ===== FIN ERREUR =====');
-    return [];
+    const osmResults = await osmPromise;
+    return mergeWithOSM([], osmResults);
   }
 }
 
@@ -222,16 +259,20 @@ export async function reverseGeocode(
 
     if (!response.ok) {
       console.error('❌ Erreur reverse geocoding:', response.status);
-      return null;
+      const fallback = await reverseOSM(lat, lng);
+      return fallback ? { ...fallback, id: `osm-${lat},${lng}`, source: 'osm' } as any : null;
     }
 
     const data = await response.json();
     
-    return data.result || null;
+    if (data.result) return data.result;
+    const fallback = await reverseOSM(lat, lng);
+    return fallback ? { ...fallback, id: `osm-${lat},${lng}`, source: 'osm' } as any : null;
 
   } catch (error) {
     console.error('❌ Erreur reverseGeocode:', error);
-    return null;
+    const fallback = await reverseOSM(lat, lng);
+    return fallback ? { ...fallback, id: `osm-${lat},${lng}`, source: 'osm' } as any : null;
   }
 }
 
@@ -291,16 +332,16 @@ export async function getDirections(
 
     if (!response.ok) {
       console.error('❌ Erreur directions:', response.status);
-      return null;
+      return await osrmRoute(origin, destination);
     }
 
     const data = await response.json();
     
-    return data.route || null;
+    return data.route || await osrmRoute(origin, destination);
 
   } catch (error) {
     console.error('❌ Erreur getDirections:', error);
-    return null;
+    return await osrmRoute(origin, destination);
   }
 }
 

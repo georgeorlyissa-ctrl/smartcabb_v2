@@ -311,7 +311,7 @@ export function ClientInfoScreen() {
                   <div className="text-center">
                     <div className="w-12 h-12 border-4 border-green-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
                     <p className="text-sm text-gray-600 font-medium">Chargement de la carte...</p>
-                    <p className="text-xs text-gray-500 mt-1">🗺️ Google Maps • Trafic en temps réel</p>
+                    <p className="text-xs text-gray-500 mt-1">🗺️ Carte • Itinéraire en temps réel</p>
                   </div>
                 </div>
               )}

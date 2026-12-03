@@ -42,6 +42,59 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-03 (74) — Cartes et adresses : secours OpenStreetMap sans facturation Google
+
+- **Commit** : `<à compléter>` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix / feat (recherche d'adresses & cartes)
+- **Objectif** : remédier à l'absence de facturation Google Maps et à la liste d'adresses limitée (Google Places Autocomplete plafonné à 5 prédictions, adresses de Kinshasa manquantes).
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `lib/osm-geocoding.ts` | **Nouveau** : Photon + Nominatim + OSRM, cache 10 min, filtre Kinshasa 80 km |
+| `lib/google-maps-service.ts` | Fusion Google + OSM, repli OSRM pour les itinéraires, repli Nominatim reverse |
+| `components/AddressSearchInput.tsx` | Recherche locale élargie (800+ lieux), fusion sans early-return, 25 résultats |
+| `components/passenger/YangoStyleSearch.tsx` | Attribution « Google Maps & OpenStreetMap » |
+| `components/MapView.tsx` | OpenStreetMap par défaut ; Google uniquement via `provider="google"` |
+| `supabase/functions/make-server-2eb02e52/google-maps-api.ts` | Fallback OSM dans `/search` et `/autocomplete`, OSRM dans `/directions` |
+| `vercel.json` | CSP `connect-src` : ajout de `photon.komoot.io` |
+| `docs/MAPS_OSM_FALLBACK.md` | **Nouveau** : fonctionnement, limites, configuration |
+| `docs/security/SUBPROCESSORS.md` | Ajout Photon/Nominatim/OSRM |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Recherche** : Google Places (si disponible) + **Photon** (autocomplete) + **Nominatim** (adresses exhaustives) + base locale Kinshasa. Les résultats sont fusionnés, dédupliqués (nom + position) et triés par pertinence puis distance, jusqu'à **25**.
+- **Sans clé/billing Google** : le frontend appelle Photon/Nominatim directement (CORS ouvert, CSP mise à jour) ; le backend fait de même lorsqu'il est déployé. Aucun résultat n'est perdu si Google échoue.
+- **Périmètre** : priorité aux résultats à Kinshasa (≤ 80 km) ; les autres provinces ne sont conservées que si aucun résultat local n'existe (ex. recherche « Goma »).
+- **Cartes** : `MapView` utilise OpenStreetMap/Leaflet par défaut. `provider="google"` reste disponible si le billing Google est réactivé.
+- **Itinéraires** : Google Directions puis **OSRM** (vraies routes) au lieu d'une ligne droite.
+- **Reverse geocoding** : Google puis Nominatim.
+- **Cache** : 10 minutes côté frontend et backend ; Nominatim limité à 1 requête/seconde.
+
+### Impact produit / comportement visible
+- Les adresses de Kinshasa apparaissent même sans Google Maps : « Mondjiba » retourne **Avenue Colonel Mondjiba** en premier ; « Bongolo » retourne plusieurs rues/POI.
+- La carte s'affiche sans clé ni billing (OpenStreetMap).
+- Les itinéraires restent calculés sur de vraies routes via OSRM.
+- La liste n'est plus bloquée à 5 résultats.
+
+### Risques & rollback
+- **Risque** : services publics OSM soumis au fair use ; pour un volume élevé, héberger Photon/Nominatim/OSRM ou passer à un fournisseur payant.
+- **Risque** : couverture OSM incomplète sur certaines rues secondaires ; la base locale et Google complètent.
+- **Rollback** : repasser `MapView` sur `provider="google"` et retirer l'appel `searchOSM` ; `git revert <hash>`.
+- **Note** : les changements backend (`google-maps-api.ts`) nécessitent un déploiement Edge Function ; le frontend fonctionne déjà sans ce déploiement grâce à l'appel direct OSM.
+
+### Tests / vérifications
+- [x] `npx tsc --noEmit` — aucune nouvelle erreur sur les fichiers concernés
+- [x] `npm run build` — OK
+- [x] `/app/passenger` : « Mondjiba » → Avenue Colonel Mondjiba en premier, résultats Kinshasa uniquement
+- [x] `/app/passenger` : « Bongolo » → Avenue Bongolo, Avenue Henri Bongolo, Rond-point Henri Bongolo, etc.
+- [x] Carte : badge « OpenStreetMap » affiché par défaut
+- [x] Photon/Nominatim/OSRM testés directement (HTTP 200, CORS `*`)
+- [ ] Déploiement Edge Function (fallback backend) si le pipeline ne le fait pas automatiquement
+
+---
+
 ## 2026-12-03 (73) — Manuel de formation des chauffeurs (40 slides, PPTX + PDF)
 
 - **Commit** : `d714415` (branche `main`, poussé sur `origin`)

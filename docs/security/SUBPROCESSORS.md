@@ -15,6 +15,7 @@
 | **Google — Gmail SMTP** | emails transactionnels (OTP admin, alertes) | adresse email destinataire, contenu | international | conditions Google Workspace |
 | **Google — Maps / FCM** | cartes, géocodage, notifications push | coordonnées, jetons d'appareil | international | conditions Google APIs |
 | **Google Play** | distribution Android | métadonnées de l'app, rapports de crash | international | accord développeur |
+| **OpenStreetMap — Photon / Nominatim / OSRM** | recherche d'adresses, reverse geocoding, itinéraires de secours | texte de recherche, position approximative (Kinshasa), coordonnées | international (services publics) | fair use ; auto-hébergement recommandé à volume élevé |
 
 ## Ce que SmartCabb doit pouvoir prouver
 
