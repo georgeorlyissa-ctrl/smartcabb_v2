@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-03 (73) — Manuel de formation des chauffeurs (40 slides, PPTX + PDF)
 
-- **Commit** : `<à compléter>` (branche `main`, poussé sur `origin`)
+- **Commit** : `d714415` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : docs / formation
 - **Objectif** : produire un support de formation complet à partir de l’application chauffeur, en reprenant la charte graphique et la structure du modèle fourni par la direction.
