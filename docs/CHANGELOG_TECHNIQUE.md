@@ -42,6 +42,49 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-03 (73) — Manuel de formation des chauffeurs (40 slides, PPTX + PDF)
+
+- **Commit** : `<à compléter>` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : docs / formation
+- **Objectif** : produire un support de formation complet à partir de l’application chauffeur, en reprenant la charte graphique et la structure du modèle fourni par la direction.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `docs/formation/SMARTCABB_Manuel_de_Formation_Chauffeurs_2026.pptx` | **Nouveau** : manuel de formation 40 slides (16:9) |
+| `docs/formation/SMARTCABB_Manuel_de_Formation_Chauffeurs_2026.pdf` | **Nouveau** : version PDF prête à imprimer/signer |
+| `docs/formation/README.md` | **Nouveau** : contenu, charte, sources, mise à jour |
+| `scripts/build-driver-training-pptx.py` | Script de génération (python-pptx) |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Structure** : 5 modules + évaluation, 40 slides : couverture, parcours, SmartCabb et catégories, rôle et standards, documents, installation, connexion, candidature (identité + véhicule), validation, autorisations, tableau de bord, mise en ligne, portefeuille/recharge, réception de course, navigation, code de confirmation, course, paiement, commission, gains, réservations, profil/paramètres, SOS/incidents, conflits, qualité, dépannage, check-list, support, quiz, corrigé, engagement, clôture.
+- **Charte** : bleu nuit `#0B1F33`, vert `#1E7A5A`, bleu `#0B4A8F`, jaune `#F2B705`, fond `#F2F3F5`, police Arial, logo CS SmartCabb. Reprise du modèle `SMARTCABB_Manuel_de_Formation_Professionnel.pptx`.
+- **Contenu applicatif** : catégories et tarifs officiels (Standard 6/10 $/h, Confort 10/15 $/h, Familiale 12/15 $/h, Business 160 $/jour), commission 15 % instantané / 20 % réservation, crédit minimum Standard 2 520 CDF, code de confirmation 4 chiffres, 30 s pour accepter, 3 min d’attente gratuites, recharge minimum 5 000 CDF, opérateurs M-Pesa/Orange/Airtel/Afrimoney, SOS et incidents.
+- **Captures** : écrans réels de l’application chauffeur (connexion, tableau de bord, portefeuille, gains, réservations, paramètres) + captures du modèle pour l’inscription, avec données fictives.
+- **Génération** : `python scripts/build-driver-training-pptx.py`, puis export PDF via PowerPoint. Le script utilise `python-pptx` et Pillow.
+
+### Impact produit / comportement visible
+- La direction dispose d’un support prêt pour former les chauffeurs, en français, cohérent avec l’application et la charte.
+- Le PDF peut être imprimé, annoté et signé ; le PPTX reste modifiable.
+- Aucun impact runtime sur l’application.
+
+### Risques & rollback
+- **Risque** : les captures et tarifs peuvent évoluer avec l’application ; mettre à jour le PPTX et le PDF à chaque changement de tarif ou d’écran.
+- **Risque** : les captures utilisent des noms/numéros fictifs ; ne jamais les remplacer par des données réelles sans accord.
+- **Rollback** : supprimer les fichiers de `docs/formation/` ou `git revert <hash>` ; aucun impact applicatif.
+
+### Tests / vérifications
+- [x] 40 slides générées et exportées en PDF
+- [x] Contrôle visuel de la couverture, des catégories, du tableau de bord, du quiz, de l’engagement et de la clôture
+- [x] Accents et caractères français vérifiés dans le PPTX (0 caractère de remplacement)
+- [x] Captures de démonstration sans données personnelles réelles
+- [x] PDF relu (40 pages, 1,35 Mo)
+- [ ] Relecture métier par la direction avant diffusion
+
+---
+
 ## 2026-11-28 (72) — Export PDF des documents + 2FA Supabase confirmée
 
 - **Commit** : `0c21f12` (branche `main`, poussé sur `origin`)
