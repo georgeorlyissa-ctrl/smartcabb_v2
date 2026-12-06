@@ -42,7 +42,49 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
-## 2026-12-06 (75) — Services : cartes catégories responsives sur mobile
+## 2026-12-06 (76) — Photo de profil chauffeur : verrouillée côté chauffeur, gérée par l'admin
+
+- **Commit** : `3449f51` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / fix (contrôle d'accès)
+- **Objectif** : empêcher un chauffeur de modifier lui-même sa photo de profil ; seule l'administration peut la remplacer, à la demande du chauffeur.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `components/driver/DriverProfileScreen.tsx` | Suppression de l'upload photo (bouton, input fichier, handler, états) ; photo en consultation seule + message de contact support |
+| `supabase/functions/make-server-2eb02e52/driver-routes.ts` | Refus `403 PROFILE_PHOTO_LOCKED` pour toute tentative non-admin de modifier un champ photo |
+| `components/admin/DriverDetailModal.tsx` | Ajout de la photo de profil dans la fiche admin et du remplacement par l'admin (aperçu + enregistrement) |
+| `lib/admin-icons.tsx` | Ajout de l'icône `Camera` pour l'écran admin |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Côté chauffeur** : `handlePhotoUpload`, le bouton « Changer la photo », l'input `accept="image/*"` et les états `uploadingPhoto` / `fileInputRef` sont supprimés. La photo reste cliquable pour l'agrandissement. Un encart indique : « La photo de profil est gérée par SmartCabb… contactez le support au +243 960 624 008 » (lien WhatsApp).
+- **Côté API** : dans `POST /drivers/:driverId/update`, après le retrait des champs privilégiés, un contrôle détecte `profile_photo`, `photo`, `photo_url`, `avatar`, `avatar_url` ou `photoBase64`. Pour un appelant non-admin, la requête est rejetée avec HTTP 403 et le code `PROFILE_PHOTO_LOCKED` ; le message invite à passer par le support. L'admin (`roleOf(auth.user) === "admin"`) conserve le chemin complet de validation, téléversement Storage et mise à jour de la fiche.
+- **Inscription préservée** : `POST /drivers/signup` n'est pas modifié ; le chauffeur peut toujours fournir sa photo initiale lors de la candidature.
+- **Côté admin** : la fiche conducteur affiche désormais la photo de profil. L'admin peut choisir un fichier (JPEG/PNG/WebP, 2 Mo max), voir un aperçu, puis « Enregistrer la photo ». L'appel passe par `/drivers/:id/update` avec le JWT admin et le jeton `x-admin-2fa` ajouté par `lib/api-auth-interceptor.ts`. Le retour `photo_url` est affiché immédiatement, puis la liste est rafraîchie.
+
+### Impact produit / comportement visible
+- Un chauffeur ne voit plus aucun moyen de changer sa photo : uniquement l'agrandir et contacter le support.
+- Une tentative directe via l'API est refusée explicitement (403), donc aucun faux succès côté client.
+- L'admin peut remplacer la photo depuis Conducteurs → fiche → Informations, sans passer par la base ni Storage manuellement.
+- Les autres écrans chauffeur (`DriverSettingsScreen`, `DriverDashboard`, `DriverDashboardNew`) ne proposaient déjà qu'une visionneuse : aucun upload n'y a été trouvé.
+
+### Risques & rollback
+- **Risque** : un ancien client qui enverrait encore un champ photo dans une mise à jour profil reçoit une 403 ; le reste de la mise à jour n'est pas appliqué. Les clients actuels n'envoient plus ce champ (l'upload a été retiré).
+- **Risque** : la photo admin est limitée à 2 Mo par le backend (`PHOTO_MAX_MB` par défaut) ; un fichier plus lourd est refusé avant téléversement.
+- **Rollback** : `git revert 3449f51` (le frontend et la Edge Function reviennent à l'état précédent après redéploiement).
+
+### Tests / vérifications
+- [x] `npx tsc --noEmit` — aucune nouvelle erreur sur les lignes ajoutées ; erreurs pré-existantes inchangées sur `DriverDetailModal.tsx` / `DriverProfileScreen.tsx`
+- [x] `npm run build` — OK (Vite, 14,35 s)
+- [x] Recherche de contrôle : plus aucun `handlePhotoUpload`, `Camera` ou input fichier dans `DriverProfileScreen.tsx`
+- [x] Recherche de contrôle : aucun autre écran chauffeur ne propose d'upload de photo
+- [ ] Vérification en production : connexion chauffeur, ouverture du profil, absence du bouton photo ; tentative API non-admin → 403
+- [ ] Vérification en production : admin → fiche conducteur → remplacement de la photo → affichage après rafraîchissement
+
+---
+
 
 - **Commit** : `aa46dd5` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
