@@ -73,15 +73,18 @@ Assez de détail pour comprendre le code sans le relire.>
 ### Risques & rollback
 - **Risque** : un ancien client qui enverrait encore un champ photo dans une mise à jour profil reçoit une 403 ; le reste de la mise à jour n'est pas appliqué. Les clients actuels n'envoient plus ce champ (l'upload a été retiré).
 - **Risque** : la photo admin est limitée à 2 Mo par le backend (`PHOTO_MAX_MB` par défaut) ; un fichier plus lourd est refusé avant téléversement.
-- **Rollback** : `git revert 3449f51` (le frontend et la Edge Function reviennent à l'état précédent après redéploiement).
+- **Déploiement backend** : contrairement au frontend Vercel, la Edge Function n'a pas été redéployée automatiquement depuis `main`. Déploiement manuel effectué avec `supabase functions deploy make-server-2eb02e52 --project-ref zaerjqchzqmcxqblkfkg --use-api --no-verify-jwt`.
+- **Rollback** : `git revert 3449f51` puis redéploiement manuel de la Edge Function (le frontend et le backend reviennent à l'état précédent).
 
 ### Tests / vérifications
 - [x] `npx tsc --noEmit` — aucune nouvelle erreur sur les lignes ajoutées ; erreurs pré-existantes inchangées sur `DriverDetailModal.tsx` / `DriverProfileScreen.tsx`
 - [x] `npm run build` — OK (Vite, 14,35 s)
 - [x] Recherche de contrôle : plus aucun `handlePhotoUpload`, `Camera` ou input fichier dans `DriverProfileScreen.tsx`
-- [x] Recherche de contrôle : aucun autre écran chauffeur ne propose d'upload de photo
-- [ ] Vérification en production : connexion chauffeur, ouverture du profil, absence du bouton photo ; tentative API non-admin → 403
-- [ ] Vérification en production : admin → fiche conducteur → remplacement de la photo → affichage après rafraîchissement
+- [x] Recherche de contrôle : aucun autre écran chauffeur ne propose d'upload de photo après l'inscription
+- [x] Vercel production vérifié : le bundle live `DriversListScreen-Cn1qTxi_.js` contient « Choisir une photo » / « Enregistrer la photo » ; `DriverApp-Ddq7jbAs.js` contient « gérée par SmartCabb » et « Cliquez pour agrandir »
+- [x] Edge Function vérifiée : téléchargement du code réellement déployé → `PROFILE_PHOTO_LOCKED` présent dans `driver-routes.ts`
+- [ ] Test manuel avec un compte chauffeur réel : profil sans bouton photo, tentative API → 403
+- [ ] Test manuel admin : remplacement d'une photo depuis la fiche conducteur, affichage après rafraîchissement
 
 ---
 
