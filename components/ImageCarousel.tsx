@@ -26,7 +26,7 @@ export function ImageCarousel({ images, serviceName }: ImageCarouselProps) {
 
   return (
     <div
-      className="relative h-80 md:h-[420px] bg-white overflow-hidden group rounded-2xl shadow-xl border border-gray-100"
+      className="relative h-full w-full bg-white overflow-hidden group rounded-2xl shadow-xl border border-gray-100"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >

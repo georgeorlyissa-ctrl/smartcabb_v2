@@ -135,7 +135,7 @@ export function ServicesPage() {
         @keyframes fadeUp { from { opacity: 0; transform: translateY(36px); } to { opacity: 1; transform: translateY(0); } }
         .card-hidden { opacity: 0; }
         .card-visible { opacity: 1; animation: fadeUp 0.7s ease forwards; }
-        .cat-nav { position: sticky; top: 64px; z-index: 30; background: rgba(255,255,255,0.92); backdrop-filter: blur(10px); border-bottom: 1px solid #e5e7eb; }
+        .cat-nav { position: sticky; top: 80px; z-index: 30; background: rgba(255,255,255,0.92); backdrop-filter: blur(10px); border-bottom: 1px solid #e5e7eb; }
         .cat-link { padding: 12px 18px; font-size: 13px; font-weight: 700; color: #6b7280; text-decoration: none; border-bottom: 3px solid transparent; white-space: nowrap; }
         .cat-link:hover { color: ${BLUE}; }
         .cat-link.active { color: ${BLUE}; border-bottom-color: ${BLUE}; }
@@ -147,6 +147,29 @@ export function ServicesPage() {
         .feat:last-child { border-bottom: none; }
         .feat-check { width: 22px; height: 22px; border-radius: 50%; background: #EAF3FF; color: ${BLUE}; font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
         .tag { font-size: 12px; font-weight: 600; color: #334155; background: #F1F5F9; border-radius: 999px; padding: 6px 12px; }
+        .svc-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; max-width: 640px; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 24px; }
+        /* Cartes catégories : une seule colonne sur mobile (photo au-dessus, texte dessous) */
+        .svc-card { scroll-margin-top: 150px; }
+        .svc-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; align-items: stretch; }
+        .svc-media { position: relative; min-width: 0; min-height: 280px; }
+        .svc-media-inner { position: absolute; inset: 0; }
+        .svc-body { min-width: 0; padding: 30px 22px 34px; }
+        .svc-title { font-size: clamp(26px, 7vw, 36px); }
+        .svc-copy { font-size: 15.5px; line-height: 1.7; }
+        .svc-body .btn-primary, .svc-body .btn-outline { flex: 1 1 auto; justify-content: center; }
+        @media (max-width: 480px) {
+          .svc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+          .svc-media { min-height: 230px; }
+        }
+        @media (min-width: 1024px) {
+          .svc-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+          .svc-media { min-height: 420px; }
+          .svc-body { padding: 52px 52px 48px; }
+          .svc-title { font-size: 36px; }
+          .svc-copy { font-size: 17px; line-height: 1.8; }
+          .svc-card--reverse .svc-media { order: 2; }
+          .svc-card--reverse .svc-body { order: 1; }
+        }
       `}</style>
 
       <SiteNavigation />
@@ -167,7 +190,7 @@ export function ServicesPage() {
             📅 {fr ? 'Réserver à l’avance' : 'Book in advance'}
           </a>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: '24px', maxWidth: '640px', borderTop: '1px solid rgba(255,255,255,0.2)', paddingTop: '24px' }}>
+        <div className="svc-stats">
           {stats.map((s, i) => (
             <div key={i}>
               <div style={{ color: '#fff', fontSize: '26px', fontWeight: '900' }}>{s.v}</div>
@@ -198,24 +221,24 @@ export function ServicesPage() {
               return (
                 <div key={service.id} id={service.id}
                   ref={el => serviceRefs.current[index] = el}
-                  className={isVisible ? 'card-visible' : 'card-hidden'}>
+                  className={`svc-card ${isEven ? '' : 'svc-card--reverse'} ${isVisible ? 'card-visible' : 'card-hidden'}`}>
                   <div style={{ background: '#fff', borderRadius: '24px', overflow: 'hidden', border: '1px solid #e8eef4', boxShadow: '0 12px 40px rgba(11,31,51,0.08)' }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0', alignItems: 'stretch' }} className="lg:grid-cols-2">
-                      <div style={{ order: isEven ? 1 : 2, minHeight: '420px', position: 'relative' }}>
-                        <div style={{ position: 'absolute', inset: 0 }}>
+                    <div className="svc-grid">
+                      <div className="svc-media">
+                        <div className="svc-media-inner">
                           <ImageCarousel images={service.images} serviceName={service.name} />
                         </div>
                         <div style={{ position: 'absolute', top: '20px', left: '20px', background: 'rgba(7,20,32,0.75)', color: '#fff', fontSize: '11px', fontWeight: '800', letterSpacing: '0.1em', padding: '7px 14px', borderRadius: '999px', backdropFilter: 'blur(6px)' }}>
                           {service.badge}
                         </div>
                       </div>
-                      <div style={{ order: isEven ? 2 : 1, padding: '52px 52px 48px' }}>
+                      <div className="svc-body">
                         <div style={{ color: BLUE, fontSize: '30px', fontWeight: '900', opacity: 0.9, lineHeight: 1, marginBottom: '12px' }}>
                           {String(index + 1).padStart(2, '0')}
                         </div>
-                        <h2 style={{ fontSize: '36px', fontWeight: '900', color: NAVY, marginBottom: '6px', letterSpacing: '-0.01em' }}>{service.name}</h2>
+                        <h2 className="svc-title" style={{ fontWeight: '900', color: NAVY, marginBottom: '6px', letterSpacing: '-0.01em' }}>{service.name}</h2>
                         <p style={{ fontSize: '16px', fontWeight: '700', color: BLUE, marginBottom: '16px' }}>{service.tagline}</p>
-                        <p style={{ fontSize: '17px', color: '#475569', lineHeight: '1.8', marginBottom: '24px' }}>{service.description}</p>
+                        <p className="svc-copy" style={{ color: '#475569', marginBottom: '24px' }}>{service.description}</p>
                         <div style={{ marginBottom: '20px' }}>
                           {service.features.map((f, idx) => (
                             <div key={idx} className="feat">
