@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { X, Star, MapPin, Phone, Mail, Calendar, Car, CreditCard, TrendingUp, CheckCircle, XCircle, Clock, Activity, User, Save, Shield, Ban, Trash2, AlertCircle, DollarSign } from '../../lib/admin-icons';
+import { useState, useEffect, useRef, type ChangeEvent } from 'react';
+import { X, Star, MapPin, Phone, Mail, Calendar, Car, CreditCard, TrendingUp, CheckCircle, XCircle, Clock, Activity, User, Save, Shield, Ban, Trash2, AlertCircle, DollarSign, Camera, Lock } from '../../lib/admin-icons';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '../ui/dialog';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
@@ -63,6 +63,16 @@ export function DriverDetailModal({
   const [isEditing, setIsEditing] = useState(false);
   const [isEditingVehicle, setIsEditingVehicle] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [photoDraft, setPhotoDraft] = useState<string | null>(null);
+  const [savedPhotoUrl, setSavedPhotoUrl] = useState<string | null>(null);
+  const [photoSaving, setPhotoSaving] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setPhotoDraft(null);
+    setSavedPhotoUrl(null);
+    setPhotoSaving(false);
+  }, [driver?.id]);
   
   // ✅ Fonction helper pour appeler le bon callback de rafraîchissement
   const handleRefresh = () => {
@@ -584,6 +594,87 @@ export function DriverDetailModal({
     }
   };
 
+  // 🖼️ Photo de profil : le conducteur ne peut pas la modifier lui-même.
+  // L'admin la remplace ici, à la demande du conducteur.
+  const profilePhotoSrc = photoDraft
+    || savedPhotoUrl
+    || (driver as any).photo
+    || (driver as any).photo_url
+    || (driver as any).profile_photo
+    || null;
+
+  const handleProfilePhotoSelected = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      toast.error('Veuillez sélectionner une image');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('La photo ne doit pas dépasser 2 Mo');
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result) {
+        toast.error('Impossible de lire cette image');
+        return;
+      }
+      setPhotoDraft(result);
+      setSavedPhotoUrl(null);
+    };
+    reader.onerror = () => toast.error('Impossible de lire cette image');
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveProfilePhoto = async () => {
+    if (!photoDraft) return;
+
+    setPhotoSaving(true);
+    try {
+      const response = await fetch(
+        `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/drivers/${driver.id}/update`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${publicAnonKey}`,
+          },
+          body: JSON.stringify({ photo: photoDraft }),
+        },
+      );
+
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || `Erreur HTTP ${response.status}`);
+      }
+
+      const savedUrl =
+        data?.driver?.photo_url ||
+        data?.driver?.photo ||
+        data?.driver?.profile_photo ||
+        photoDraft;
+
+      setSavedPhotoUrl(savedUrl);
+      setPhotoDraft(null);
+      toast.success('✅ Photo de profil mise à jour');
+      handleRefresh();
+    } catch (error) {
+      console.error('❌ Erreur mise à jour photo de profil:', error);
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : 'Erreur lors de la mise à jour de la photo',
+      );
+    } finally {
+      setPhotoSaving(false);
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={(isOpen) => {
       // ✅ Support des deux syntaxes : onOpenChange ET onClose
@@ -673,6 +764,87 @@ export function DriverDetailModal({
               </div>
 
               <div className="space-y-4">
+                <div className="flex flex-col gap-4 rounded-xl border border-gray-200 bg-gray-50/70 p-4 sm:flex-row sm:items-center">
+                  <div className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-full bg-gray-200">
+                    {profilePhotoSrc ? (
+                      <img
+                        src={profilePhotoSrc}
+                        alt={`Photo de profil de ${driver.full_name}`}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center">
+                        <User className="h-8 w-8 text-gray-400" />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <Label className="flex items-center gap-2">
+                      <Camera className="h-4 w-4 text-gray-500" />
+                      Photo de profil
+                    </Label>
+                    <p className="mt-1 flex items-start gap-1.5 text-xs text-gray-600">
+                      <Lock className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
+                      Gérée par SmartCabb : le conducteur ne peut pas la modifier.
+                      Remplacez-la ici à sa demande.
+                    </p>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => photoInputRef.current?.click()}
+                        disabled={photoSaving || loading}
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-[0.8125rem] font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:pointer-events-none disabled:opacity-50"
+                      >
+                        <Camera className="h-4 w-4" />
+                        Choisir une photo
+                      </button>
+
+                      {photoDraft && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handleSaveProfilePhoto}
+                            disabled={photoSaving}
+                            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-blue-600 px-3 text-[0.8125rem] font-medium text-white transition-colors hover:bg-blue-700 disabled:pointer-events-none disabled:opacity-50"
+                          >
+                            <Save className="h-4 w-4" />
+                            {photoSaving ? 'Enregistrement…' : 'Enregistrer la photo'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPhotoDraft(null);
+                              setSavedPhotoUrl(null);
+                            }}
+                            disabled={photoSaving}
+                            className="inline-flex h-9 items-center justify-center rounded-md px-3 text-[0.8125rem] font-medium text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 disabled:pointer-events-none disabled:opacity-50"
+                          >
+                            Annuler
+                          </button>
+                        </>
+                      )}
+                    </div>
+
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleProfilePhotoSelected}
+                      className="hidden"
+                    />
+                    <p className="mt-2 text-xs text-gray-500">
+                      JPEG, PNG ou WebP · 2 Mo maximum.
+                    </p>
+                    {photoDraft && (
+                      <p className="mt-1 text-xs font-medium text-amber-600">
+                        Nouvelle photo prête : cliquez sur « Enregistrer la photo ».
+                      </p>
+                    )}
+                  </div>
+                </div>
+
                 <div>
                   <Label htmlFor="driver-name">Nom complet</Label>
                   {isEditing ? (

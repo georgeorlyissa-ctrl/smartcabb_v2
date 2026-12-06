@@ -924,6 +924,30 @@ app.post("/:driverId/update", async (c) => {
         "documentsVerified", "verified",
       ];
       for (const key of PRIVILEGED_FIELDS) delete (updates as any)[key];
+
+      // 🔒 Photo de profil : gérée par SmartCabb. Le conducteur peut fournir
+      // une photo à l'inscription, mais toute modification ultérieure passe
+      // obligatoirement par l'admin (à la demande du conducteur). On refuse
+      // explicitement au lieu d'ignorer, pour que le client ne croie pas que
+      // l'image a été enregistrée.
+      const PROFILE_PHOTO_FIELDS = [
+        "profile_photo", "photo", "photo_url",
+        "avatar", "avatar_url", "photoBase64",
+      ];
+      const attemptedPhotoField = PROFILE_PHOTO_FIELDS.find((key) =>
+        Object.prototype.hasOwnProperty.call(updates, key)
+      );
+      if (attemptedPhotoField) {
+        console.warn(
+          `⛔ [DRIVERS/UPDATE] ${driverId} a tenté de modifier sa photo de profil (${attemptedPhotoField})`,
+        );
+        return c.json({
+          success: false,
+          code: "PROFILE_PHOTO_LOCKED",
+          error:
+            "La photo de profil est gérée par SmartCabb. Contactez le support pour demander une modification.",
+        }, 403);
+      }
     }
     console.log(`🔄 [DRIVERS/UPDATE] ${driverId}:`, Object.keys(updates || {}).join(", "));
 

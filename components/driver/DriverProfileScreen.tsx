@@ -1,5 +1,5 @@
 import { useAppState } from '../../hooks/useAppState';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { Button } from '../ui/button';
 import { toast } from '../../lib/toast';
 import { Input } from '../ui/input';
@@ -16,7 +16,7 @@ import {
   X, 
   Edit3, 
   User, 
-  Camera, 
+  Lock,
   Star, 
   MapPin, 
   Mail, 
@@ -43,9 +43,7 @@ export function DriverProfileScreen() {
   const { state, setCurrentScreen, updateDriver } = useAppState();
   const [isEditing, setIsEditing] = useState(false);
   const [postpaidPending, setPostpaidPending] = useState(0);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showPhotoModal, setShowPhotoModal] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   
   // 🔥 NOUVELLES DONNÉES DEPUIS LE BACKEND
   const [driverStats, setDriverStats] = useState({
@@ -303,95 +301,6 @@ export function DriverProfileScreen() {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (!state.currentDriver) return;
-
-    const file = event.target.files?.[0];
-    if (!file) return;
-
-    // Validation taille (max 1MB)
-    if (file.size > 1 * 1024 * 1024) {
-      toast.error('La photo ne doit pas dépasser 1 MB');
-      return;
-    }
-
-    // Validation type
-    if (!file.type.startsWith('image/')) {
-      toast.error('Veuillez sélectionner une image');
-      return;
-    }
-
-    setUploadingPhoto(true);
-
-    try {
-      // Convertir l'image en base64 pour l'envoyer au backend
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      
-      reader.onload = async () => {
-        try {
-          const base64Image = reader.result as string;
-          
-          console.log('📤 Upload de photo pour le conducteur:', state.currentDriver!.id);
-
-          // ✅ SAUVEGARDER L'IMAGE EN BASE64 DANS LE BACKEND
-          const response = await fetch(
-            `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/drivers/${state.currentDriver!.id}`,
-            {
-              method: 'POST',
-              headers: {
-                'Authorization': `Bearer ${publicAnonKey}`,
-                'Content-Type': 'application/json'
-              },
-              body: JSON.stringify({
-                photo: base64Image // ✅ Photo en base64
-              })
-            }
-          );
-
-          console.log('📥 Statut réponse:', response.status, response.statusText);
-
-          // Lire le texte brut de la réponse
-          const responseText = await response.text();
-          console.log('📄 Réponse brute:', responseText.substring(0, 200));
-
-          if (!response.ok) {
-            throw new Error(`Erreur HTTP ${response.status}: ${responseText}`);
-          }
-
-          // Parser le JSON
-          const data = JSON.parse(responseText);
-          console.log('✅ Réponse JSON:', data);
-          
-          if (data.success) {
-            // Mettre à jour le state local
-            updateDriver(state.currentDriver!.id, { photo: base64Image });
-            
-            toast.success('✅ Photo de profil mise à jour !');
-            console.log('✅ Photo de profil sauvegardée dans le backend');
-          } else {
-            throw new Error(data.error || 'Erreur inconnue');
-          }
-        } catch (error) {
-          console.error('❌ Erreur upload photo:', error);
-          toast.error('Erreur lors de l\'upload de la photo');
-        } finally {
-          setUploadingPhoto(false);
-        }
-      };
-
-      reader.onerror = () => {
-        console.error('❌ Erreur lecture fichier');
-        toast.error('Erreur lors de la lecture du fichier');
-        setUploadingPhoto(false);
-      };
-    } catch (error) {
-      console.error('❌ Erreur upload photo:', error);
-      toast.error('Erreur lors de l\'upload de la photo');
-      setUploadingPhoto(false);
-    }
-  };
-
   if (!state.currentDriver) {
     return (
       <div className="min-h-screen bg-white flex items-center justify-center">
@@ -435,7 +344,8 @@ export function DriverProfileScreen() {
           <div className="flex items-center space-x-4 mb-4 min-w-0">
             <div
               className={`relative w-20 h-20 rounded-full overflow-hidden bg-gray-200 flex-shrink-0 ${state.currentDriver.photo ? 'cursor-pointer' : ''}`}
-              onClick={() => { if (state.currentDriver.photo) setShowPhotoModal(true); }}
+              onClick={() => { if (state.currentDriver?.photo) setShowPhotoModal(true); }}
+              title={state.currentDriver.photo ? 'Cliquez pour agrandir' : 'Photo non renseignée'}
             >
               {state.currentDriver.photo ? (
                 <img 
@@ -448,28 +358,6 @@ export function DriverProfileScreen() {
                   <User className="w-8 h-8 text-gray-400" />
                 </div>
               )}
-              
-              {/* ✅ Bouton pour changer la photo */}
-              <button
-                onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}
-                disabled={uploadingPhoto}
-                className="absolute inset-0 bg-black/50 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center"
-              >
-                {uploadingPhoto ? (
-                  <div className="w-6 h-6 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                ) : (
-                  <Camera className="w-6 h-6 text-white" />
-                )}
-              </button>
-              
-              {/* Input file caché */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoUpload}
-                className="hidden"
-              />
             </div>
             <div className="flex-1 min-w-0">
               <h2 className="text-lg font-bold truncate">{state.currentDriver.name}</h2>
@@ -488,6 +376,22 @@ export function DriverProfileScreen() {
                 </div>
               </div>
             </div>
+          </div>
+
+          <div className="mb-4 flex items-start gap-2 rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-xs text-blue-900">
+            <Lock className="w-4 h-4 mt-0.5 flex-shrink-0" />
+            <p>
+              La photo de profil est gérée par SmartCabb. Pour demander une modification,
+              contactez le support au{' '}
+              <a
+                href="https://wa.me/243960624008"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold underline underline-offset-2"
+              >
+                +243 960 624 008
+              </a>.
+            </p>
           </div>
           
           <div className="flex items-center space-x-2 text-sm text-gray-600 min-w-0">
