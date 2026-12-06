@@ -42,6 +42,47 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-06 (75) — Services : cartes catégories responsives sur mobile
+
+- **Commit** : `aa46dd5` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix (responsive)
+- **Objectif** : sur téléphone, les quatre cartes de la page Services étaient coupées : la photo n'apparaissait que comme une bande étroite à gauche et le texte débordait à droite, hors de la carte.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `pages/ServicesPage.tsx` | Grille des cartes en une colonne sur mobile, image en haut et contenu dessous ; paddings, titres et textes adaptés ; statistiques du hero en 2×2 sur petit écran ; navigation catégories sous le header |
+| `components/ImageCarousel.tsx` | Hauteur du carrousel pilotée par le conteneur (`h-full`) au lieu d'une hauteur fixe |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Cause** : `gridTemplateColumns: '1fr 1fr'` était appliqué en inline sur tous les écrans (la classe `lg:grid-cols-2` ne prenait le relais qu'à partir de 1024 px). Sur mobile, la colonne de texte imposait une largeur supérieure à la carte, qui la rognait via `overflow: hidden` ; la colonne image se réduisait à quelques pixels.
+- **Correctif** : classes `.svc-grid` / `.svc-media` / `.svc-body` avec une colonne `minmax(0, 1fr)` sur mobile et deux colonnes à partir de 1024 px. La variante inversée (`svc-card--reverse`) ne s'applique qu'en desktop. `min-width: 0` sur les enfants de grille empêche tout débordement.
+- **Mobile** : image en pleine largeur (280 px de haut, 230 px sous 480 px), contenu avec padding 30/22, titre `clamp(26px, 7vw, 36px)`, texte 15,5 px, boutons pleine largeur.
+- **Desktop** : comportement conservé (deux colonnes alternées, image 420 px, padding 52 px).
+- **Divers** : statistiques du hero en 2×2 sous 480 px ; `scroll-margin-top` sur les cartes et `top: 80px` pour la barre de catégories collante (hauteur réelle du header).
+- Le carrousel ne fixe plus sa hauteur (`h-80 md:h-[420px]`) : il remplit le conteneur, ce qui évite tout chevauchement avec le texte.
+
+### Impact produit / comportement visible
+- Sur téléphone, chaque catégorie affiche sa photo en grand, puis le titre, la description, les équipements, les véhicules, le prix et les boutons — sans coupure ni débordement.
+- Les quatre cartes (Standard, Confort, Familia, Business) sont identiques en structure sur mobile ; l'alternance gauche/droite reste réservée au desktop.
+- Les statistiques 150+/1000+/4,9/24-7 restent lisibles sur les petits écrans.
+
+### Risques & rollback
+- **Risque** : modification purement CSS/JSX, aucun impact sur les données ni les paiements.
+- **Rollback** : `git revert aa46dd5`.
+
+### Tests / vérifications
+- [x] `npx tsc --noEmit` — aucune erreur sur `ServicesPage.tsx` et `ImageCarousel.tsx`
+- [x] `npm run build` — OK
+- [x] Émulation mobile 320, 360 et 390 px : `document.scrollWidth` = largeur viewport, aucun débordement horizontal
+- [x] Captures : photo pleine largeur, titre et description entièrement visibles sur les quatre cartes
+- [x] Desktop 1280 px : alternance image/texte conservée
+- [ ] Vérification sur téléphone réel après déploiement Vercel
+
+---
+
 ## 2026-12-03 (74) — Cartes et adresses : secours OpenStreetMap sans facturation Google
 
 - **Commit** : `561db02` (branche `main`, poussé sur `origin`)
