@@ -42,6 +42,60 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-09 (77) — Commande de course immédiate suspendue par un interrupteur admin
+
+- **Commit** : `c87e329` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : feat / ops (kill switch métier)
+- **Objectif** : suspendre immédiatement la commande de course immédiate, sans supprimer l'application ni bloquer les courses déjà en cours, avec un message explicite pour les passagers.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `lib/config-sync.ts` | Champs `rideOrderingEnabled` / `rideOrderingMessage` + message par défaut |
+| `hooks/useAdminConfig.ts` | Mêmes champs dans la config réactive + hook `useRideOrderingStatus()` |
+| `components/admin/GlobalSettingsScreen.tsx` | Interrupteur « Commandes de courses » + message éditable dans Paramètres → Système |
+| `components/passenger/RideOrderingPausedNotice.tsx` | **Nouveau** bandeau d'information avec lien WhatsApp support |
+| `components/passenger/MapScreen.tsx` | Bandeau sur la carte, sans bloquer la réservation à l'avance |
+| `components/passenger/EstimateScreen.tsx` | Bandeau + bouton « Commander » désactivé pour les courses immédiates |
+| `components/passenger/SearchingDriversScreen.tsx` | Gestion définitive du code `RIDE_ORDERING_DISABLED` (aucun réessai, retour) |
+| `components/passenger/PaymentMethodScreen.tsx` | Garde avant la création d'une course (ancien flux) |
+| `pages/OrderRidePage.tsx` | Bandeau public, CTA « Commander » neutralisé, redirection vers la réservation |
+| `supabase/functions/make-server-2eb02e52/config-routes.ts` | Valeurs par défaut + normalisation du booléen et du message |
+| `supabase/functions/make-server-2eb02e52/ride-routes.ts` | Refus `423 RIDE_ORDERING_DISABLED` sur `POST /rides/create` |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Interrupteur** : `rideOrderingEnabled` est un booléen de la configuration globale (`smartcabb_global_config`). Défaut **fermé** (`false`) pour que le déploiement coupe immédiatement les commandes ; l'admin le réactive dans **Paramètres → Système → Commandes de courses**.
+- **Message** : `rideOrderingMessage` est affiché tel quel dans l'app et sur la page publique. Il est éditable dans le panneau admin et borné à 300 caractères côté serveur.
+- **Backend** : `POST /rides/create` lit la config avant toute création. Si `rideOrderingEnabled !== true` et que la config est lisible, la route répond **HTTP 423** avec `code: "RIDE_ORDERING_DISABLED"` et le message. L'admin conserve la possibilité de créer une course (support/tests). Une config illisible (`null`) laisse passer pour ne pas transformer une panne KV en blocage total.
+- **Frontend** : `useRideOrderingStatus()` expose `{ enabled, message }`. La carte, l'estimation, l'ancien écran de paiement et la page `/commander` désactivent la commande immédiate. Les **réservations à l'avance restent disponibles** (bouton « Réserver » et page `/reserver`).
+- **Erreur définitive** : le client ne réessaie pas un `RIDE_ORDERING_DISABLED` ; il affiche le message et propose « Retour » au lieu de « Continuer ».
+- **Propagation** : la config est mise en cache et rafraîchie par `useAdminConfig` (polling 60 s + BroadcastChannel). Le passage de `false` à `true` est donc répercuté sans redéploiement.
+
+### Impact produit / comportement visible
+- Les passagers ne peuvent plus lancer de course immédiate : le bouton affiche « Commande suspendue » et un bandeau explique la situation.
+- La page publique `/commander` affiche le message et propose la réservation à l'avance à la place.
+- Les courses déjà en cours, le suivi, le SOS, les paiements, les réservations et l'admin ne sont pas modifiés.
+- L'admin peut réactiver les commandes en un clic, sans nouvelle version frontend.
+
+### Risques & rollback
+- **Risque** : le défaut est volontairement fermé ; après un déploiement, il faut penser à réactiver l'interrupteur pour ouvrir le service.
+- **Risque** : la page publique peut afficher brièvement l'état « suspendu » avant la lecture de la config si le cache est vide. Le backend reste la source de vérité.
+- **Déploiement backend** : la Edge Function doit être redéployée manuellement (`supabase functions deploy make-server-2eb02e52 --project-ref zaerjqchzqmcxqblkfkg --use-api --no-verify-jwt`). Le premier `GET /config/get` complète la config KV avec `rideOrderingEnabled: false`.
+- **Rollback** : `git revert c87e329` + redéploiement de la Edge Function, ou simple réactivation de l'interrupteur dans l'admin.
+
+### Tests / vérifications
+- [x] `npx tsc --noEmit` — aucune nouvelle erreur sur les fichiers ajoutés/modifiés (erreurs pré-existantes inchangées)
+- [x] `npm run build` — OK (Vite, 1 min 52 s ; chunk `RideOrderingPausedNotice` généré)
+- [x] Recherche de contrôle : `RIDE_ORDERING_DISABLED` présent dans `ride-routes.ts`, `rideOrderingEnabled` dans les 11 fichiers attendus
+- [ ] Vérification production : `/commander` affiche le bandeau, bouton « Commander » neutralisé
+- [ ] Vérification production : app passager → estimation → bouton « Commande suspendue », aucune course créée
+- [ ] Vérification production : réservation à l'avance toujours fonctionnelle
+- [ ] Vérification production : admin → Paramètres → Système → réactivation de l'interrupteur
+
+---
+
 ## 2026-12-06 (76) — Photo de profil chauffeur : verrouillée côté chauffeur, gérée par l'admin
 
 - **Commit** : `3449f51` (branche `main`, poussé sur `origin`)
