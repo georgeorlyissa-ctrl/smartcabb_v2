@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-09 (77) — Commande de course immédiate suspendue par un interrupteur admin
 
-- **Commit** : `c87e329` (branche `main`, poussé sur `origin`)
+- **Commit** : `c87e329` + `a938911` (branche `main`, poussés sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : feat / ops (kill switch métier)
 - **Objectif** : suspendre immédiatement la commande de course immédiate, sans supprimer l'application ni bloquer les courses déjà en cours, avec un message explicite pour les passagers.
@@ -72,6 +72,7 @@ Assez de détail pour comprendre le code sans le relire.>
 - **Frontend** : `useRideOrderingStatus()` expose `{ enabled, message }`. La carte, l'estimation, l'ancien écran de paiement et la page `/commander` désactivent la commande immédiate. Les **réservations à l'avance restent disponibles** (bouton « Réserver » et page `/reserver`).
 - **Erreur définitive** : le client ne réessaie pas un `RIDE_ORDERING_DISABLED` ; il affiche le message et propose « Retour » au lieu de « Continuer ».
 - **Propagation** : la config est mise en cache et rafraîchie par `useAdminConfig` (polling 60 s + BroadcastChannel). Le passage de `false` à `true` est donc répercuté sans redéploiement.
+- **Visibilité** : sur `/commander`, le bandeau est placé dans le hero (commit `a938911`) pour rester visible malgré le scroll initial du `body` ; le bouton « Commander » est neutralisé et « Réserver à l’avance » devient l’action principale.
 
 ### Impact produit / comportement visible
 - Les passagers ne peuvent plus lancer de course immédiate : le bouton affiche « Commande suspendue » et un bandeau explique la situation.
