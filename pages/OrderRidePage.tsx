@@ -120,12 +120,6 @@ export function OrderRidePage() {
       <LandingKitStyles />
       <SiteNavigation />
 
-      {!rideOrderingEnabled && (
-        <div className="max-w-7xl mx-auto px-4 pt-4">
-          <RideOrderingPausedNotice message={rideOrderingMessage} />
-        </div>
-      )}
-
       <PageHero
         image="/photo2_smartcabb.jpeg"
         fallbackImage="/fille_smartcabb.jpg"
@@ -151,6 +145,12 @@ export function OrderRidePage() {
         }
         minHeight="620px"
       >
+        {!rideOrderingEnabled && (
+          <div style={{ maxWidth: '560px', marginBottom: '20px' }}>
+            <RideOrderingPausedNotice message={rideOrderingMessage} />
+          </div>
+        )}
+
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '36px' }}>
           {rideOrderingEnabled ? (
             <Link to={APP_URL} className="lk-btn lk-glow">
