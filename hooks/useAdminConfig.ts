@@ -15,6 +15,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { projectId, publicAnonKey } from '../utils/supabase/info';
+import { DEFAULT_RIDE_ORDERING_MESSAGE } from '../lib/config-sync';
 
 const API = `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52`;
 const CACHE_KEY    = 'smartcabb_config_cache';
@@ -33,6 +34,8 @@ export interface AdminConfig {
   smsEnabled:            boolean;
   notificationsEnabled:  boolean;
   maintenanceMode:       boolean;
+  rideOrderingEnabled:   boolean;
+  rideOrderingMessage:   string;
   appVersion:            string;
   lastUpdated:           string;
   configVersion?:        number;
@@ -51,6 +54,8 @@ const DEFAULTS: AdminConfig = {
   smsEnabled:            true,
   notificationsEnabled:  true,
   maintenanceMode:       false,
+  rideOrderingEnabled:   false,
+  rideOrderingMessage:   DEFAULT_RIDE_ORDERING_MESSAGE,
   appVersion:            '1.0.0',
   lastUpdated:           '',
 };
@@ -173,4 +178,17 @@ export function useExchangeRateFromAdmin(): number {
 export function useMaintenanceMode(): boolean {
   const { maintenanceMode } = useAdminConfig();
   return maintenanceMode;
+}
+
+/**
+ * État de la commande de course immédiate.
+ * `enabled` vaut `false` si l'admin a coupé les commandes (ou si la config
+ * n'a pas encore été lue : le défaut est volontairement fermé).
+ */
+export function useRideOrderingStatus(): { enabled: boolean; message: string } {
+  const config = useAdminConfig();
+  return {
+    enabled: config.rideOrderingEnabled === true,
+    message: config.rideOrderingMessage?.trim() || DEFAULT_RIDE_ORDERING_MESSAGE,
+  };
 }

@@ -93,6 +93,12 @@ const DEFAULT_CONFIG = {
   notificationsEnabled:   true,
   appVersion:             "1.0.0",
   maintenanceMode:        false,
+  // ⛔ Interrupteur métier : commande de course immédiate.
+  // Défaut fermé : aucune course réelle ne peut être commandée tant que
+  // l'admin ne l'a pas réactivé explicitement.
+  rideOrderingEnabled:    false,
+  rideOrderingMessage:
+    "Le service de commande de courses n'est pas disponible pour le moment. Merci de réessayer plus tard.",
   lastUpdated:            new Date().toISOString(),
 };
 
@@ -197,6 +203,21 @@ app.post("/update", async (c) => {
       ) + 1,
       lastUpdated: new Date().toISOString(),
     };
+
+    // 🎛️ Commande de course immédiate : booléen strict + message borné.
+    // Un payload partiel conserve l'état serveur ; un payload complet peut
+    // couper ou réactiver le service depuis le panneau admin.
+    merged.rideOrderingEnabled = typeof config.rideOrderingEnabled === "boolean"
+      ? config.rideOrderingEnabled
+      : base.rideOrderingEnabled === true;
+    const rawRideMessage = typeof config.rideOrderingMessage === "string"
+      ? config.rideOrderingMessage.trim()
+      : "";
+    const baseRideMessage = typeof base.rideOrderingMessage === "string"
+      ? base.rideOrderingMessage.trim()
+      : "";
+    merged.rideOrderingMessage = (rawRideMessage || baseRideMessage ||
+      DEFAULT_CONFIG.rideOrderingMessage).slice(0, 300);
 
     // 🛡️ Sécurité SOS : un client qui pousse une configuration partielle ou
     // obsolète (taux de change, réglages par défaut) ne doit jamais effacer

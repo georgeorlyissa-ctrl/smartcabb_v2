@@ -23,6 +23,9 @@ import { consumeRateLimit } from "../lib/rate-limit.ts";
 
 const app = new Hono();
 
+const DEFAULT_RIDE_ORDERING_PAUSED_MESSAGE =
+  "Le service de commande de courses n'est pas disponible pour le moment. Merci de réessayer plus tard.";
+
 // ─── Helpers "en ligne" & "disponible" — compatibilité ancien + nouveau format ──
 function isDriverOnline(d: any): boolean {
   // Priorite aux booleens explicites : un chauffeur force hors ligne
@@ -900,6 +903,31 @@ app.post("/create", async (c) => {
         return c.json({ success: false, error: "Passager non autorisé" }, 403);
       }
       rideData.passengerId = createAuth.user.id;
+    }
+
+    // ⛔ Interrupteur métier : l'admin peut suspendre la commande de course
+    // immédiate sans redéploiement (Paramètres → Système). Les réservations
+    // à l'avance ne passent pas par cette route et restent disponibles.
+    // L'admin conserve la possibilité de créer une course (support/tests).
+    if (roleOf(createAuth.user) !== "admin") {
+      const globalConfig = await kvGet("smartcabb_global_config");
+      // Config présente mais drapeau absent/≠ true = service coupé.
+      // Config illisible (null) = on laisse passer pour ne pas bloquer sur une
+      // panne passagère de la base ; la création échouera d'elle-même si besoin.
+      if (globalConfig && globalConfig.rideOrderingEnabled !== true) {
+        const message =
+          typeof globalConfig.rideOrderingMessage === "string" &&
+          globalConfig.rideOrderingMessage.trim()
+            ? globalConfig.rideOrderingMessage.trim().slice(0, 300)
+            : DEFAULT_RIDE_ORDERING_PAUSED_MESSAGE;
+        console.log("⛔ [RIDES/CREATE] Commande de course suspendue par la configuration");
+        return c.json({
+          success: false,
+          code: "RIDE_ORDERING_DISABLED",
+          error: message,
+          message,
+        }, 423);
+      }
     }
 
     // 🛡️ Anti-spam : 10 créations de course max / 15 min / utilisateur.

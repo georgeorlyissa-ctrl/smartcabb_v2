@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAppState } from '../../hooks/useAppState';
 import { useTranslation } from '../../hooks/useTranslation';
+import { useRideOrderingStatus } from '../../hooks/useAdminConfig';
+import { RideOrderingPausedNotice } from './RideOrderingPausedNotice';
 import { MapView } from '../MapView';
 import { YangoStyleSearch } from './YangoStyleSearch';
 import { FavoriteLocations } from './FavoriteLocations';
@@ -26,6 +28,7 @@ export function MapScreen() {
   const appState = useAppState();
   const { state, setCurrentScreen } = appState;
   const { t } = useTranslation();
+  const { enabled: rideOrderingEnabled, message: rideOrderingMessage } = useRideOrderingStatus();
   const updatePickup = appState.updatePickup || appState.setPickup;
   const updateDestination = appState.updateDestination || appState.setDestination;
 
@@ -313,6 +316,10 @@ export function MapScreen() {
           <div className="w-8 h-1 bg-gray-300 rounded-full" />
         </div>
         <div className="overflow-y-auto px-4 pb-5 space-y-2.5" style={{ maxHeight: 'calc(52vh - 24px)' }}>
+
+          {!rideOrderingEnabled && (
+            <RideOrderingPausedNotice message={rideOrderingMessage} compact />
+          )}
 
           {/* Départ */}
           <div className="flex items-center gap-2 px-2.5 py-2 bg-gray-50 rounded-xl border border-gray-100">

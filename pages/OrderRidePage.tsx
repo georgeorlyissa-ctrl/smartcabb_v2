@@ -14,6 +14,8 @@ import { SiteNavigation } from '../components/SiteNavigation';
 import { PageHero } from '../components/PageHero';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Link } from '../lib/simple-router';
+import { useRideOrderingStatus } from '../hooks/useAdminConfig';
+import { RideOrderingPausedNotice } from '../components/passenger/RideOrderingPausedNotice';
 import { LandingKitStyles, SITE_BLUE, useInViewCustom } from '../components/public/LandingKit';
 
 const APP_URL = '/app/passenger?screen=map';
@@ -23,6 +25,7 @@ const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.smartc
 export function OrderRidePage() {
   const { language } = useLanguage();
   const fr = language === 'fr';
+  const { enabled: rideOrderingEnabled, message: rideOrderingMessage } = useRideOrderingStatus();
 
   const { ref: stepsRef, inView: stepsIn } = useInViewCustom(0.12);
   const { ref: catsRef, inView: catsIn } = useInViewCustom(0.12);
@@ -117,6 +120,12 @@ export function OrderRidePage() {
       <LandingKitStyles />
       <SiteNavigation />
 
+      {!rideOrderingEnabled && (
+        <div className="max-w-7xl mx-auto px-4 pt-4">
+          <RideOrderingPausedNotice message={rideOrderingMessage} />
+        </div>
+      )}
+
       <PageHero
         image="/photo2_smartcabb.jpeg"
         fallbackImage="/fille_smartcabb.jpg"
@@ -143,16 +152,27 @@ export function OrderRidePage() {
         minHeight="620px"
       >
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '36px' }}>
-          <Link to={APP_URL} className="lk-btn lk-glow">
-            {fr ? 'Commander maintenant' : 'Order now'}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <path d="M5 12h14M12 5l7 7-7 7" />
-            </svg>
-          </Link>
+          {rideOrderingEnabled ? (
+            <Link to={APP_URL} className="lk-btn lk-glow">
+              {fr ? 'Commander maintenant' : 'Order now'}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <path d="M5 12h14M12 5l7 7-7 7" />
+              </svg>
+            </Link>
+          ) : (
+            <span
+              className="lk-btn"
+              style={{ background: 'rgba(255,255,255,0.14)', color: 'rgba(255,255,255,0.75)', cursor: 'not-allowed', border: '1px solid rgba(255,255,255,0.25)' }}
+            >
+              {fr ? 'Commande temporairement indisponible' : 'Ordering temporarily unavailable'}
+            </span>
+          )}
           <Link
             to={RESERVE_URL}
-            className="lk-btn-outline"
-            style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.55)' }}
+            className={rideOrderingEnabled ? 'lk-btn-outline' : 'lk-btn lk-glow'}
+            style={rideOrderingEnabled
+              ? { background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.55)' }
+              : undefined}
           >
             📅 {fr ? 'Réserver à l’avance' : 'Book in advance'}
           </Link>
@@ -268,8 +288,14 @@ export function OrderRidePage() {
                       </li>
                     ))}
                   </ul>
-                  <Link to={APP_URL} className="lk-btn" style={{ width: '100%', padding: '11px 16px', fontSize: '14px' }}>
-                    {fr ? 'Commander' : 'Order'}
+                  <Link
+                    to={rideOrderingEnabled ? APP_URL : RESERVE_URL}
+                    className="lk-btn"
+                    style={{ width: '100%', padding: '11px 16px', fontSize: '14px' }}
+                  >
+                    {rideOrderingEnabled
+                      ? (fr ? 'Commander' : 'Order')
+                      : (fr ? '📅 Réserver à l’avance' : '📅 Book in advance')}
                   </Link>
                 </div>
               </article>
@@ -336,23 +362,31 @@ export function OrderRidePage() {
       <section style={{ padding: '80px 0', background: SITE_BLUE }}>
         <div className="max-w-4xl mx-auto px-6" style={{ textAlign: 'center' }}>
           <h2 style={{ fontSize: 'clamp(30px,4.5vw,42px)', fontWeight: 900, color: '#fff', marginBottom: '14px', lineHeight: 1.15 }}>
-            {fr ? 'Prêt à commander ?' : 'Ready to order?'}
+            {rideOrderingEnabled
+              ? (fr ? 'Prêt à commander ?' : 'Ready to order?')
+              : (fr ? 'Envie de réserver ?' : 'Prefer to book ahead?')}
           </h2>
           <p style={{ fontSize: '17px', color: 'rgba(255,255,255,0.85)', marginBottom: '32px', lineHeight: 1.6 }}>
-            {fr
-              ? 'Ouvrez l’application, choisissez votre destination et laissez-nous faire le reste.'
-              : 'Open the app, choose your destination and let us do the rest.'}
+            {rideOrderingEnabled
+              ? (fr
+                ? 'Ouvrez l’application, choisissez votre destination et laissez-nous faire le reste.'
+                : 'Open the app, choose your destination and let us do the rest.')
+              : (fr
+                ? 'La commande immédiate est momentanément suspendue. Réservez votre chauffeur à l’avance ou contactez le support.'
+                : 'Instant ordering is temporarily paused. Book your driver ahead or contact support.')}
           </p>
           <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', justifyContent: 'center' }}>
-            <Link to={APP_URL} className="lk-btn-light">
-              {fr ? 'Ouvrir l’application' : 'Open the app'}
+            <Link to={rideOrderingEnabled ? APP_URL : RESERVE_URL} className="lk-btn-light">
+              {rideOrderingEnabled
+                ? (fr ? 'Ouvrir l’application' : 'Open the app')
+                : (fr ? '📅 Réserver à l’avance' : '📅 Book in advance')}
             </Link>
             <a href={PLAY_STORE_URL} target="_blank" rel="noopener noreferrer" className="lk-btn-light" style={{ background: 'rgba(255,255,255,0.14)', color: '#fff' }}>
               {fr ? 'Télécharger sur Google Play' : 'Get it on Google Play'}
             </a>
           </div>
           <p style={{ fontSize: '13px', color: 'rgba(255,255,255,0.7)', marginTop: '18px' }}>
-            {fr ? 'Vous préférez planifier ? ' : 'Prefer to plan ahead? '}
+            {rideOrderingEnabled ? (fr ? 'Vous préférez planifier ? ' : 'Prefer to plan ahead? ') : ''}
             <Link to={RESERVE_URL} style={{ color: '#fff', fontWeight: 700, textDecoration: 'underline' }}>
               {fr ? 'Réservez votre chauffeur' : 'Book your driver'}
             </Link>

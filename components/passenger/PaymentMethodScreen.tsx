@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { useAppState } from '../../hooks/useAppState';
+import { useRideOrderingStatus } from '../../hooks/useAdminConfig';
 import { getExchangeRate } from '../../lib/pricing';
 import { CurrencySelector } from '../CurrencySelector';
 import { MixedPaymentSelector } from '../MixedPaymentSelector';
@@ -20,6 +21,7 @@ import { toast } from '../../lib/toast';
 
 export function PaymentMethodScreen() {
   const { setCurrentScreen, updateRide, state, createRide } = useAppState();
+  const { enabled: rideOrderingEnabled, message: rideOrderingMessage } = useRideOrderingStatus();
   const [selectedMethod, setSelectedMethod] = useState<'mobile_money' | 'cash' | 'mixed' | 'wallet' | null>(null);
   const [selectedCurrency, setSelectedCurrency] = useState<'USD' | 'CDF'>('CDF');
   const [cashAmount, setCashAmount] = useState(0);
@@ -134,7 +136,13 @@ export function PaymentMethodScreen() {
       toast.success('Méthode de paiement confirmée ! Recherche d\'un chauffeur...');
     } else {
       console.log('No existing ride found, creating new ride');
-      
+
+      // ⛔ Commande immédiate suspendue par l'admin.
+      if (!rideOrderingEnabled) {
+        toast.error(rideOrderingMessage);
+        return;
+      }
+
       // Si aucune course n'existe, en créer une nouvelle
       const passengerId = state.currentUser?.id || 'user1';
       

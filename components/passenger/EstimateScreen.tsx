@@ -5,6 +5,8 @@ import { Card } from '../ui/card';
 import { Badge } from '../ui/badge';
 import { useAppState } from '../../hooks/useAppState';
 import { useTranslation } from '../../hooks/useTranslation';
+import { useRideOrderingStatus } from '../../hooks/useAdminConfig';
+import { RideOrderingPausedNotice } from './RideOrderingPausedNotice';
 import { toast } from '../../lib/toast';
 import { ArrowLeft, Car, Users, Clock, MapPin, Info, Sun, Moon, Calendar } from '../../lib/icons';
 import { VehicleCategory, PromoCode } from '../../types';
@@ -49,6 +51,7 @@ const businessVehicle2 = '/vehicles/smartcabb_business/Business_2.jpg';
 export function EstimateScreen() {
   const { t, language } = useTranslation();
   const { setCurrentScreen, createRide, state, calculateDistance } = useAppState();
+  const { enabled: rideOrderingEnabled, message: rideOrderingMessage } = useRideOrderingStatus();
   // 🚦 « smart_standard » = SmartCabb Standard (la variante « sans clim » est en pause,
   // voir NO_CLIM_CATEGORY_ENABLED dans lib/pricing-data.ts).
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleCategory>('smart_standard');
@@ -386,6 +389,14 @@ export function EstimateScreen() {
       return;
     }
 
+    // ⛔ Commande immédiate suspendue par l'admin (kill switch).
+    // Les réservations à l'avance restent accessibles via le bouton « Réserver ».
+    if (!rideOrderingEnabled) {
+      setIsBooking(false);
+      toast.error(rideOrderingMessage);
+      return;
+    }
+
     console.log('🚗 EstimateScreen: Préparation course vers searching-drivers', {
       vehicleType: selectedVehicle,
       finalPrice: priceAfterLoyalty,
@@ -504,6 +515,9 @@ export function EstimateScreen() {
 
   const renderVehicleCard = (vehicle: (typeof vehicles)[number]) => {
     const isSelected = selectedVehicle === vehicle.id;
+    // Les catégories « réservation uniquement » continuent d'ouvrir le
+    // calendrier ; seules les commandes immédiates sont bloquées.
+    const orderingBlocked = !rideOrderingEnabled && !RESERVATION_ONLY.includes(vehicle.id);
 
     const currentHour = new Date().getHours();
     const isDay = isDayTime(currentHour);
@@ -663,17 +677,26 @@ export function EstimateScreen() {
             <button
               onClick={(e) => {
                 e.stopPropagation();
+                if (orderingBlocked) {
+                  toast.error(rideOrderingMessage);
+                  return;
+                }
                 if (isBooking) return;
                 handleBookRide();
               }}
+              disabled={orderingBlocked || isBooking}
               tabIndex={isSelected ? 0 : -1}
               className={`w-full h-8 rounded-lg font-bold text-xs flex items-center justify-center gap-1 transition-all ${
-                isBooking
-                  ? 'bg-gray-300 text-gray-500'
-                  : 'bg-gradient-to-r from-secondary to-primary text-white shadow-md shadow-secondary/30'
+                orderingBlocked
+                  ? 'bg-gray-200 text-gray-500 cursor-not-allowed'
+                  : isBooking
+                    ? 'bg-gray-300 text-gray-500'
+                    : 'bg-gradient-to-r from-secondary to-primary text-white shadow-md shadow-secondary/30'
               }`}
             >
-              {isBooking ? (
+              {orderingBlocked ? (
+                <>{language === 'en' ? 'Ordering paused' : 'Commande suspendue'}</>
+              ) : isBooking ? (
                 <>
                   <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
@@ -843,6 +866,9 @@ export function EstimateScreen() {
             <div className="px-4">
               {/* ✅ TRADUIT */}
               <h2 className="text-lg font-bold mb-3">{t('choose_vehicle')}</h2>
+              {!rideOrderingEnabled && (
+                <RideOrderingPausedNotice message={rideOrderingMessage} compact />
+              )}
             </div>
 
             {/* Badge réduction wallet */}

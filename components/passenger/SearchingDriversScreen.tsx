@@ -62,6 +62,9 @@ export function SearchingDriversScreen() {
   const [driversFailing, setDriversFailing] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  // ⛔ Commande suspendue par l'admin : on ne propose pas « Continuer »,
+  // qui relancerait inutilement l'appel à /rides/create.
+  const [orderingPaused, setOrderingPaused] = useState(false);
   const [dots, setDots] = useState('');
   const [sheetExpanded, setSheetExpanded] = useState(false);
   // Incrémenté par « Continuer » pour relancer la création sans dépendre de `phase`
@@ -342,6 +345,15 @@ export function SearchingDriversScreen() {
             return;
           }
 
+          // ⛔ Kill switch admin : erreur définitive, aucun réessai.
+          if (json?.code === 'RIDE_ORDERING_DISABLED') {
+            apiCalled.current = false;
+            setOrderingPaused(true);
+            setPhase('error');
+            setErrorMsg(json?.message || json?.error || 'Le service de commande de courses n\'est pas disponible pour le moment.');
+            return;
+          }
+
           const blocked = json?.error === 'COMPTE_BLOQUE';
           const retryable = !blocked && (status >= 500 || status === 408 || status === 429 || !!json?.retry);
           lastMessage = blocked
@@ -416,6 +428,7 @@ export function SearchingDriversScreen() {
   // ─── Réessayer ───────────────────────────────────────────────
   const handleRetry = () => {
     apiCalled.current = false;
+    setOrderingPaused(false);
     setPhase('searching');
     setErrorMsg('');
     setRetryToken((n) => n + 1);
@@ -694,17 +707,19 @@ export function SearchingDriversScreen() {
             {/* Boutons */}
             {phase === 'error' ? (
               <div className="space-y-2">
-                <button
-                  onClick={handleRetry}
-                  className="w-full h-12 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl font-semibold text-sm transition-colors"
-                >
-                  {t('continue')}
-                </button>
+                {!orderingPaused && (
+                  <button
+                    onClick={handleRetry}
+                    className="w-full h-12 bg-cyan-600 hover:bg-cyan-700 text-white rounded-xl font-semibold text-sm transition-colors"
+                  >
+                    {t('continue')}
+                  </button>
+                )}
                 <button
                   onClick={handleCancel}
                   className="w-full h-12 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-xl font-medium text-sm transition-colors"
                 >
-                  {t('cancel')}
+                  {orderingPaused ? t('back') : t('cancel')}
                 </button>
               </div>
             ) : (

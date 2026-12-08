@@ -621,6 +621,36 @@ export function GlobalSettingsScreen() {
 
                 <div className="flex items-center justify-between border-t pt-4">
                   <div>
+                    <Label>Commandes de courses</Label>
+                    <p className="text-xs text-gray-500">
+                      Autoriser les passagers à commander une course immédiate
+                    </p>
+                  </div>
+                  <Switch
+                    checked={localConfig.rideOrderingEnabled}
+                    onCheckedChange={(checked) => handleChange('rideOrderingEnabled', checked)}
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="rideOrderingMessage">Message affiché aux passagers</Label>
+                  <textarea
+                    id="rideOrderingMessage"
+                    rows={3}
+                    value={localConfig.rideOrderingMessage}
+                    onChange={(e) => handleChange('rideOrderingMessage', e.target.value)}
+                    disabled={localConfig.rideOrderingEnabled}
+                    className="mt-1 w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-500"
+                    placeholder="Le service de commande de courses n'est pas disponible pour le moment..."
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Ce message s'affiche dans l'application et sur la page « Commander » lorsque
+                    les commandes sont suspendues. Les réservations à l'avance restent disponibles.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between border-t pt-4">
+                  <div>
                     <Label>Authentification à deux facteurs (2FA)</Label>
                     <p className="text-xs text-gray-500">Code de vérification par email à chaque connexion admin</p>
                   </div>

@@ -64,10 +64,22 @@ export interface GlobalConfig {
   // Système
   appVersion: string;
   maintenanceMode: boolean;
-  
+
+  /**
+   * Autorise la commande de course immédiate.
+   * `false` = bouton « Commander » désactivé et API `/rides/create` bloquée.
+   * Les réservations à l'avance restent gérées séparément.
+   */
+  rideOrderingEnabled: boolean;
+  /** Message affiché aux passagers quand la commande immédiate est suspendue. */
+  rideOrderingMessage: string;
+
   // Dernière mise à jour
   lastUpdated: string;
 }
+
+export const DEFAULT_RIDE_ORDERING_MESSAGE =
+  "Le service de commande de courses n'est pas disponible pour le moment. Merci de réessayer plus tard.";
 
 /**
  * Configuration par défaut
@@ -97,6 +109,10 @@ export const DEFAULT_CONFIG: GlobalConfig = {
   admin2faRequired: true,
   appVersion: '1.0.0',
   maintenanceMode: false,
+  // ⛔ Interrupteur métier : aucune commande de course immédiate tant que
+  // l'admin ne l'a pas réactivé explicitement dans Paramètres → Système.
+  rideOrderingEnabled: false,
+  rideOrderingMessage: DEFAULT_RIDE_ORDERING_MESSAGE,
   lastUpdated: new Date().toISOString()
 };
 
