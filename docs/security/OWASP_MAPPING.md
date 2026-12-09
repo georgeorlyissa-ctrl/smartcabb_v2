@@ -2,7 +2,7 @@
 
 > Référence : **ASVS 4.0.3** (chapitres V1-V14), **OWASP API Security Top 10 (2023)**,
 > **MASVS 2023** (application Android). Niveau visé : **ASVS L1** (puis L2 progressivement).
-> Dernière mise à jour : 26 novembre 2026.
+> Dernière mise à jour : 9 décembre 2026 (correctifs d'autorisation API).
 
 ## 1. OWASP ASVS
 
@@ -27,15 +27,15 @@
 
 | Risque | État | Mitigation |
 |---|---|---|
-| API1 — Broken Object Level Authorization | ✅ | vérification de propriétaire sur chaque ressource (`requireOwnerOrAdmin`) |
-| API2 — Broken Authentication | ✅ | JWT Supabase, clé anon refusée, 2FA admin |
-| API3 — Broken Object Property Level Authorization | ✅ | profils publics minimaux, champs privilégiés supprimés côté serveur |
-| API4 — Unrestricted Resource Consumption | 🟡 | quotas SMS/OTP/SOS/course ; limites globales par IP perfectibles |
-| API5 — Broken Function Level Authorization | ✅ | `requireAdmin` sur toutes les routes d'administration |
-| API6 — Unrestricted Access to Sensitive Business Flows | 🟡 | création de course limitée (10/15 min) ; réservations à instrumenter |
+| API1 — Broken Object Level Authorization | 🟡 | gardes ajoutées sur réservations, annulations, contact, fidélité, FCM et incidents (commit `2341399`) ; tests admin/chauffeur à finaliser |
+| API2 — Broken Authentication | 🟡 | JWT Supabase, clé anon refusée, FCM lié à la session, politique de mot de passe renforcée ; tests chauffeur/admin à finaliser |
+| API3 — Broken Object Property Level Authorization | 🟡 | profils publics minimaux, champs privilégiés supprimés, mutations réservations/fidélité protégées ; réduction des données carte chauffeur à faire |
+| API4 — Unrestricted Resource Consumption | 🟡 | quotas SMS/OTP/SOS/course ; rate limit global, contact, Maps et réservations à compléter |
+| API5 — Broken Function Level Authorization | 🟡 | middleware admin + gardes ajoutées sur les fonctions admin hors `/admin` ; tests admin 2FA à finaliser |
+| API6 — Unrestricted Access to Sensitive Business Flows | 🟡 | course limitée (10/15 min) ; réservations, fidélité et push protégés ; quotas dédiés à ajouter |
 | API7 — Server Side Request Forgery | ✅ | aucune URL fournie par l'utilisateur n'est appelée côté serveur (sauf fournisseurs fixés) |
-| API8 — Security Misconfiguration | ✅ | CORS restreint, erreurs génériques, secrets externalisés, RLS par défaut refus |
-| API9 — Improper Inventory Management | 🟡 | routes documentées dans le code ; inventaire formel à tenir (`ASSET_INVENTORY.md`) |
+| API8 — Security Misconfiguration | 🟡 | CORS restreint, secrets externalisés, RLS par défaut refus ; clé Maps, endpoints de debug et CORS préviews à finaliser |
+| API9 — Improper Inventory Management | 🟡 | routes documentées dans le code ; inventaire OpenAPI formel à tenir (`ASSET_INVENTORY.md`) |
 | API10 — Unsafe Consumption of APIs | ✅ | webhooks signés (Ejpay, SMS), montants vérifiés |
 
 ## 3. OWASP MASVS (Android)
