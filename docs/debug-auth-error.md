@@ -142,7 +142,7 @@ import { createAdmin } from './lib/auth-service';
 
 createAdmin({
   email: 'admin@smartcabb.com',
-  password: 'Admin123!',
+  password: '<mot-de-passe-fort-saisi-au-clavier>',
   fullName: 'Administrateur SmartCabb'
 }).then(result => console.log('Résultat:', result));
 ```
@@ -228,7 +228,7 @@ Si vous n'avez pas encore de compte admin fonctionnel, voici comment en créer u
 1. Allez dans Supabase Dashboard
 2. Authentication → Users → Add user
 3. Email : `admin@smartcabb.com`
-4. Password : `Admin123!`
+4. Password : `<mot-de-passe-fort-saisi-au-clavier>`
 5. Auto Confirm User : ✅ **ACTIVÉ**
 6. Cliquez "Create user"
 
@@ -255,7 +255,7 @@ curl -X POST \
   -H "Authorization: Bearer <ANON_KEY>" \
   -d '{
     "email": "admin@smartcabb.com",
-    "password": "Admin123!",
+    "password": "<mot-de-passe-fort-saisi-au-clavier>",
     "fullName": "Administrateur SmartCabb"
   }'
 ```

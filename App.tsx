@@ -88,7 +88,6 @@ const ForgotPasswordPage = lazyWithRetry(() => import('./components/auth/ForgotP
 const ResetPasswordByPhonePage = lazyWithRetry(() => import('./components/auth/ResetPasswordByPhonePage').then(m => ({ default: m.ResetPasswordByPhonePage })));
 const CreateAuthFromProfilePage = lazyWithRetry(() => import('./components/auth/CreateAuthFromProfilePage').then(m => ({ default: m.CreateAuthFromProfilePage })));
 const AdminLoginDiagnostic = lazyWithRetry(() => import('./components/admin/AdminLoginDiagnostic').then(m => ({ default: m.AdminLoginDiagnostic })));
-const AdminQuickSetup = lazyWithRetry(() => import('./components/admin/AdminQuickSetup').then(m => ({ default: m.AdminQuickSetup })));
 const AdminAccountSync = lazyWithRetry(() => import('./components/admin/AdminAccountSync').then(m => ({ default: m.AdminAccountSync })));
 const QuickAdminSignup = lazyWithRetry(() => import('./components/admin/QuickAdminSignup').then(m => ({ default: m.QuickAdminSignup })));
 const AdminForgotPasswordScreen = lazyWithRetry(() => import('./components/admin/AdminForgotPasswordScreen').then(m => ({ default: m.AdminForgotPasswordScreen })));
@@ -453,7 +452,6 @@ function App() {
                   
                   {/* Admin Routes Spécifiques */}
                   <Route path="/admin/diagnostic" element={<AdminLoginDiagnostic />} />
-                  <Route path="/admin/setup" element={<AdminQuickSetup />} />
                   <Route path="/admin/sync" element={<AdminAccountSync />} />
                   <Route path="/admin/signup" element={<QuickAdminSignup />} />
                   <Route path="/admin/forgot-password" element={<AdminForgotPasswordScreen />} />

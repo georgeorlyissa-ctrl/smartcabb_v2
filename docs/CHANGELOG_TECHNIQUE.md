@@ -90,7 +90,7 @@ Assez de détail pour comprendre le code sans le relire.>
 - [x] Avec un jeton passager réel (compte de test) : profil/loyalty/réservations/historique/annulations **de soi** → 200 ; ressources d'un autre passager → **403** ; routes admin/FCM admin → **403**
 - [x] `POST /auth/signup` avec mot de passe faible → **400** (aucun compte créé)
 - [x] `POST /auth/check-phone-exists` → **200** sans `userId` (pas d'énumération d'identifiant)
-- [ ] Parcours chauffeur authentifié : le compte de test conducteur existe mais le mot de passe `Test1234` du code n'est plus valide ; test à refaire avec un compte chauffeur réel
+- [ ] Parcours chauffeur authentifié : le compte de test conducteur existe mais son mot de passe n'est pas connu ; test à refaire avec un compte chauffeur réel
 - [ ] Parcours admin authentifié (2FA) : test à faire avec le code email admin
 - [ ] `POST /rides/:id/incident` et `GET /:id/incidents` avec une course réelle : à tester avec un compte participant
 

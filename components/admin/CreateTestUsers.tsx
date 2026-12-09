@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '../ui/button';
 import { toast } from '../../lib/toast';
 import { projectId, publicAnonKey } from '../../utils/supabase/info';
@@ -18,22 +18,33 @@ interface UserToCreate {
   };
 }
 
+/**
+ * Mot de passe aléatoire, généré localement et affiché une seule fois.
+ * Aucun mot de passe de test n'est stocké dans le code.
+ */
+function generateTestPassword(): string {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  const token = Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 16);
+  return `Sc-${token}9`;
+}
+
 export function CreateTestUsers() {
   const [loading, setLoading] = useState(false);
   const [results, setResults] = useState<any[]>([]);
 
-  // Utilisateurs à créer
-  const usersToCreate: UserToCreate[] = [
+  // Utilisateurs à créer — mots de passe générés à l'ouverture, jamais codés en dur.
+  const usersToCreate = useMemo<UserToCreate[]>(() => [
     {
       type: 'passenger',
       phone: '+243990666662',
-      password: 'Test1234',
+      password: generateTestPassword(),
       fullName: 'Jean Passager Test'
     },
     {
       type: 'driver',
       phone: '+243990666661',
-      password: 'Test1234',
+      password: generateTestPassword(),
       fullName: 'Patrick Conducteur Test',
       vehicleInfo: {
         make: 'Toyota',
@@ -46,10 +57,10 @@ export function CreateTestUsers() {
     {
       type: 'admin',
       phone: '+243990666660',
-      password: 'Admin1234',
+      password: generateTestPassword(),
       fullName: 'Admin SmartCabb'
     }
-  ];
+  ], []);
 
   const createAllUsers = async () => {
     setLoading(true);
@@ -232,7 +243,7 @@ export function CreateTestUsers() {
                     <div className="flex-1 min-w-0">
                       <div className="font-medium text-gray-900">{user.fullName}</div>
                       <div className="text-sm text-gray-500">
-                        {user.phone} • {user.password}
+                        {user.phone} • mot de passe aléatoire généré au clic
                       </div>
                       {user.vehicleInfo && (
                         <div className="text-xs text-gray-400 mt-1">
@@ -289,9 +300,21 @@ export function CreateTestUsers() {
                           <div className="text-sm text-gray-600 font-mono mb-1">
                             📱 {result.phone}
                           </div>
-                          <div className="text-sm text-gray-600 font-mono mb-1">
-                            🔑 {result.password}
-                          </div>
+                          {!result.alreadyExists && (
+                            <>
+                              <div className="text-sm text-gray-600 font-mono mb-1">
+                                🔑 {result.password}
+                              </div>
+                              <div className="text-xs text-amber-600 mb-1">
+                                Notez ce mot de passe : il n’est pas stocké et ne sera plus affiché après rechargement.
+                              </div>
+                            </>
+                          )}
+                          {result.alreadyExists && (
+                            <div className="text-xs text-gray-500 mb-1">
+                              Compte existant : mot de passe inchangé.
+                            </div>
+                          )}
                           {result.id && result.id !== 'N/A' && (
                             <div className="text-xs text-gray-400 font-mono">
                               ID: {result.id}

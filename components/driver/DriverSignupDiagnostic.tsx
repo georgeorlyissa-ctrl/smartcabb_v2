@@ -23,7 +23,8 @@ export function DriverSignupDiagnostic() {
       const testData = {
         full_name: 'Test Driver ' + Date.now(),
         phone: '+243' + Math.floor(Math.random() * 1000000000),
-        password: 'TestPass123!',
+        // Mot de passe aléatoire à usage unique : aucun secret codé en dur.
+        password: `Sc-${crypto.randomUUID().replace(/-/g, '').slice(0, 16)}9`,
         vehicleMake: 'Toyota',
         vehicleModel: 'Corolla',
         vehiclePlate: 'TEST-' + Math.floor(Math.random() * 9999),

@@ -168,9 +168,8 @@ export async function signIn(credentials: LoginCredentials): Promise<AuthResult>
         console.log('   2. Cliquer \"Créer les utilisateurs de test\"');
         console.log('   3. Se connecter avec les identifiants affichés');
         console.log('');
-        console.log('   🚗 Conducteur: +243990666661 / Test1234');
-        console.log('   👤 Passager: +243990666662 / Test1234');
-        console.log('   🛡️  Admin: admin@smartcabb.app / Admin1234');
+        console.log('   Utilisez les identifiants fournis lors de la création du compte.');
+        console.log('   Aucun mot de passe n’est affiché dans la console.');
         console.log('');
         console.log('   ⏱️  Temps: ~1 minute');
         console.log('');
