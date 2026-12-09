@@ -7,6 +7,7 @@
 
 import { Hono } from "npm:hono";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { requireAdmin, requireOwnerOrAdmin, requireUser, roleOf } from "./auth-guard.ts";
 
 const app = new Hono();
 
@@ -177,6 +178,9 @@ export async function creditLoyaltyForRide(ride: any, priceCDF: number): Promise
 app.get("/:passengerId", async (c) => {
   try {
     const passengerId = c.req.param("passengerId");
+    const auth = await requireOwnerOrAdmin(c, passengerId);
+    if (!auth.ok) return auth.response;
+
     const loyalty = await getLoyalty(passengerId);
 
     // Paliers disponibles
@@ -197,9 +201,15 @@ app.get("/:passengerId", async (c) => {
 // ─── POST /loyalty/redeem — utiliser des points ────────────────────────
 app.post("/redeem", async (c) => {
   try {
+    const auth = await requireUser(c);
+    if (!auth.ok) return auth.response;
+
     const { passengerId, points, category, discount } = await c.req.json();
 
     if (!passengerId || !points) return c.json({ success: false, error: "passengerId et points requis" }, 400);
+    if (roleOf(auth.user) !== "admin" && String(auth.user.id) !== String(passengerId)) {
+      return c.json({ success: false, error: "Accès non autorisé" }, 403);
+    }
 
     const loyalty = await getLoyalty(passengerId);
     if (loyalty.balance < points) return c.json({ success: false, error: "Solde insuffisant" }, 400);
@@ -261,10 +271,16 @@ app.post("/redeem", async (c) => {
 // ─── POST /loyalty/apply — appliquer un code sur une course (appelé à la création) ─
 app.post("/apply", async (c) => {
   try {
+    const auth = await requireUser(c);
+    if (!auth.ok) return auth.response;
+
     const { redeemCode, ridePrice } = await c.req.json();
     if (!redeemCode) return c.json({ success: false, error: "Code requis" }, 400);
     const redeem = await kvGet(`loyalty_redeem:${redeemCode}`);
     if (!redeem || redeem.used) return c.json({ success: false, error: "Code invalide ou déjà utilisé" }, 400);
+    if (roleOf(auth.user) !== "admin" && String(auth.user.id) !== String(redeem.passengerId)) {
+      return c.json({ success: false, error: "Accès non autorisé" }, 403);
+    }
 
     let discountAmount = 0;
     if (redeem.discountRate) {
@@ -290,6 +306,9 @@ app.post("/apply", async (c) => {
 // ─── GET /admin/stats — coût fidélité du mois (pour panel admin) ───────
 app.get("/admin/stats", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const all = await kvGetByPrefix("loyalty:");
     let totalBalance = 0;
     let totalLifetime = 0;

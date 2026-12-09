@@ -1,8 +1,15 @@
 import { Hono } from "npm:hono";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { requireAdmin } from "./auth-guard.ts";
+import { consumeRateLimit } from "../lib/rate-limit.ts";
 
 const app = new Hono();
 const KV_TABLE = "kv_store_2eb02e52";
+
+function clientIp(c: any): string {
+  const forwarded = c.req.header("x-forwarded-for") || "";
+  return String(forwarded).split(",")[0].trim() || c.req.header("x-real-ip") || "unknown";
+}
 
 function kvClient() {
   return createClient(
@@ -26,11 +33,33 @@ async function kvSet(key: string, value: any): Promise<void> {
 
 app.post("/", async (c) => {
   try {
-    const body = await c.req.json();
-    const { name, email, phone, subject, message } = body;
+    const ip = clientIp(c);
+    const quota = await consumeRateLimit("contact_ip_hour", ip, 10, 3600 * 1000);
+    if (!quota.allowed) {
+      return c.json({
+        success: false,
+        error: "Trop de messages envoyés. Réessayez plus tard.",
+        retryAfterSeconds: quota.retryAfterSeconds,
+      }, 429);
+    }
+
+    const body = await c.req.json().catch(() => ({}));
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const email = typeof body?.email === "string" ? body.email.trim() : "";
+    const phone = typeof body?.phone === "string" ? body.phone.trim() : "";
+    const subject = typeof body?.subject === "string" ? body.subject.trim() : "";
+    const message = typeof body?.message === "string" ? body.message.trim() : "";
+
     if (!name || !email || !message) {
       return c.json({ success: false, error: "Nom, email et message sont requis" }, 400);
     }
+    if (name.length > 100 || email.length > 200 || phone.length > 40 || subject.length > 150 || message.length > 2000) {
+      return c.json({ success: false, error: "Contenu trop long (message : 2 000 caractères maximum)." }, 400);
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return c.json({ success: false, error: "Adresse email invalide" }, 400);
+    }
+
     const createdAt = new Date().toISOString();
     const key = `msg_${Date.now()}`;
     const newMessage = {
@@ -59,6 +88,9 @@ app.post("/", async (c) => {
 
 app.get("/messages", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const messages = await kvGet("contact_messages") || [];
     return c.json({ success: true, messages });
   } catch (error) {
@@ -69,6 +101,9 @@ app.get("/messages", async (c) => {
 
 app.post("/mark-read", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const body = await c.req.json();
     const { messageKey } = body;
     if (!messageKey) {

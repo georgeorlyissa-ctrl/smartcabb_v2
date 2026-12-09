@@ -4021,6 +4021,29 @@ app.post("/:id/incident", async (c) => {
       return c.json({ success: false, error: "Course non active" }, 400);
     }
 
+    // 🔒 Participants (passager/chauffeur assigné) ou admin uniquement.
+    const auth = await requireAnyOwnerOrAdmin(c, [
+      ride.passengerId || ride.passenger_id,
+      ride.driverId || ride.driver_id,
+    ]);
+    if (!auth.ok) return auth.response;
+
+    const isAdmin = roleOf(auth.user) === "admin";
+    const callerId = String(auth.user.id);
+    const ridePassengerId = String(ride.passengerId || ride.passenger_id || "");
+    const rideDriverId = String(ride.driverId || ride.driver_id || "");
+    if (!isAdmin) {
+      const actualType = callerId === rideDriverId ? "driver" : callerId === ridePassengerId ? "passenger" : null;
+      if (!actualType) {
+        return c.json({ success: false, error: "Accès non autorisé" }, 403);
+      }
+      if (reporterType && reporterType !== actualType) {
+        return c.json({ success: false, error: "Type de déclarant incohérent" }, 403);
+      }
+    }
+    const effectiveReporterType = isAdmin ? reporterType : (callerId === rideDriverId ? "driver" : "passenger");
+    const effectiveReporterId = isAdmin ? (reporterId || null) : callerId;
+
     const KIND_LABELS: Record<string, string> = {
       panne: "Panne véhicule",
       crevaison: "Crevaison",
@@ -4030,8 +4053,8 @@ app.post("/:id/incident", async (c) => {
     const incident = {
       id: `inc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       rideId,
-      reporterType,
-      reporterId: reporterId || null,
+      reporterType: effectiveReporterType,
+      reporterId: effectiveReporterId,
       kind,
       kindLabel: KIND_LABELS[kind],
       comment: (comment || "").slice(0, 500),
@@ -4201,6 +4224,17 @@ app.get("/:id/incidents", async (c) => {
     if (!isValidUUID(rideId)) {
       return c.json({ success: false, error: "ID de course invalide" }, 400);
     }
+    const ride = await kv.get<any>(`ride:${rideId}`);
+    if (!ride) {
+      return c.json({ success: false, error: "Course non trouvée" }, 404);
+    }
+    // 🔒 Participants (passager/chauffeur assigné) ou admin uniquement.
+    const auth = await requireAnyOwnerOrAdmin(c, [
+      ride.passengerId || ride.passenger_id,
+      ride.driverId || ride.driver_id,
+    ]);
+    if (!auth.ok) return auth.response;
+
     const all = await kvGetByPrefix(`incident:${rideId}:`);
     all.sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
     return c.json({ success: true, incidents: all });
@@ -4573,6 +4607,13 @@ app.get("/:id/journal", async (c) => {
     if (!ride) {
       return c.json({ success: false, error: "Course non trouvée" }, 404);
     }
+    // 🔒 Journal de course : participants ou admin uniquement.
+    const auth = await requireAnyOwnerOrAdmin(c, [
+      ride.passengerId || ride.passenger_id,
+      ride.driverId || ride.driver_id,
+    ]);
+    if (!auth.ok) return auth.response;
+
     const incidents = await kvGetByPrefix(`incident:${rideId}:`);
     incidents.sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
     const m = ride.meter || null;

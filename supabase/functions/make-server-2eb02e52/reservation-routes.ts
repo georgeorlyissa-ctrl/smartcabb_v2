@@ -15,6 +15,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { sendFCMNotification, isFirebaseAdminConfigured } from "./firebase-admin.ts";
 import { normalizePhoneNumber } from "./phone-utils.ts";
 import { sendEjSms } from "./ej-sms-core.ts";
+import { requireAdmin, requireOwnerOrAdmin } from "./auth-guard.ts";
 
 const app = new Hono();
 
@@ -109,35 +110,6 @@ async function getUserNotifs(userId: string) {
   } catch (e) { console.error("User notifs:", e); return []; }
 }
 
-// ─── Garde d'authentification (fonction déployée en verify_jwt = false) ──────
-function bearerToken(c: any): string {
-  const header = c.req.header("Authorization") || c.req.header("authorization") || "";
-  const match = /^Bearer\s+(.+)$/i.exec(String(header).trim());
-  return match ? match[1].trim() : "";
-}
-
-function safeEqual(a: string, b: string): boolean {
-  if (!a || !b || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-async function requireAppOrUser(c: any): Promise<boolean> {
-  const token = bearerToken(c);
-  if (!token) return false;
-
-  const anon = Deno.env.get("SUPABASE_ANON_KEY") || "";
-  if (anon && safeEqual(token, anon)) return true;
-
-  try {
-    const { data, error } = await sbAdmin().auth.getUser(token);
-    return !error && Boolean(data?.user);
-  } catch {
-    return false;
-  }
-}
-
 // ─── Notification par SMS via EJ SMS ─────────────────────────────────────────
 async function sendSMS(phone: string, message: string): Promise<{ sent: boolean; reason?: string }> {
   try {
@@ -164,10 +136,6 @@ const CATEGORY_LABELS: Record<string, string> = {
 // ─── POST /:id/notify-accept ─────────────────────────────────────────────────
 app.post("/:id/notify-accept", async (c) => {
   try {
-    if (!(await requireAppOrUser(c))) {
-      return c.json({ success: false, error: "Authentification requise" }, 401);
-    }
-
     const id = c.req.param("id");
 
     // 1. Réservation (doit être acceptée par le conducteur)
@@ -182,6 +150,10 @@ app.post("/:id/notify-accept", async (c) => {
     if (!ride.driver_id || ride.driver_status !== "accepted") {
       return c.json({ success: false, error: "Réservation non acceptée par un conducteur" }, 400);
     }
+
+    // 🔒 Seul le conducteur assigné (ou un admin) peut déclencher la notification.
+    const auth = await requireOwnerOrAdmin(c, ride.driver_id);
+    if (!auth.ok) return auth.response;
 
     // 2. Conducteur (détails sécurité)
     const driver = await kvGet(`driver:${ride.driver_id}`);
@@ -270,6 +242,9 @@ app.post("/:id/notify-accept", async (c) => {
 // Body : { driverId, driverName }
 app.post("/:id/assign", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const id = c.req.param("id");
     const { driverId, driverName } = await c.req.json();
     if (!driverId) return c.json({ success: false, error: "driverId requis" }, 400);
@@ -339,6 +314,9 @@ app.post("/:id/assign", async (c) => {
 // ─── GET /admin/all — Liste admin (service-role, indépendant de la session) ───
 app.get("/admin/all", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const status = c.req.query("status") || "all";
     const limit = Math.min(Number(c.req.query("limit")) || 500, 1000);
     let q = sbAdmin()
@@ -359,6 +337,9 @@ app.get("/admin/all", async (c) => {
 // ─── POST /:id/admin-status — Annuler / traiter côté admin (service-role) ─────
 app.post("/:id/admin-status", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const id = c.req.param("id");
     const { status } = await c.req.json();
     if (status !== "cancelled" && status !== "completed") {
@@ -409,6 +390,9 @@ app.post("/:id/admin-status", async (c) => {
 // conducteur a accepté et confirmé sa présence, sinon matching auto).
 app.post("/:id/reopen", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const id = c.req.param("id");
     const { data: ride, error } = await sbAdmin()
       .from("scheduled_rides").select("*").eq("id", id).maybeSingle();
@@ -470,6 +454,9 @@ app.post("/:id/reopen", async (c) => {
 app.get("/driver/:driverId", async (c) => {
   try {
     const driverId = c.req.param("driverId");
+    const auth = await requireOwnerOrAdmin(c, driverId);
+    if (!auth.ok) return auth.response;
+
     const history = c.req.query("history") === "1";
     let q = sbAdmin().from("scheduled_rides").select("*").eq("driver_id", driverId);
     if (history) {
@@ -503,6 +490,9 @@ app.post("/:id/driver-status", async (c) => {
     if (rideErr || !ride) {
       return c.json({ success: false, error: "Réservation introuvable" }, 404);
     }
+    // 🔒 Seul le conducteur assigné (ou un admin) peut répondre.
+    const auth = await requireOwnerOrAdmin(c, ride.driver_id);
+    if (!auth.ok) return auth.response;
     if (ride.driver_id !== driverId) {
       return c.json({ success: false, error: "Cette course ne vous est pas attribuée" }, 403);
     }
@@ -532,6 +522,9 @@ app.post("/:id/presence", async (c) => {
     if (error || !ride) {
       return c.json({ success: false, error: "Réservation introuvable" }, 404);
     }
+    // 🔒 Seul le conducteur assigné (ou un admin) peut confirmer sa présence.
+    const auth = await requireOwnerOrAdmin(c, ride.driver_id);
+    if (!auth.ok) return auth.response;
     if (ride.driver_id !== driverId) {
       return c.json({ success: false, error: "Cette course ne vous est pas attribuée" }, 403);
     }
@@ -559,6 +552,9 @@ app.post("/:id/presence", async (c) => {
 // Body : { method?: 'cash' | 'mobile_money' | 'card' | 'wallet' }
 app.post("/:id/confirm-deposit", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const id = c.req.param("id");
     const { method } = await c.req.json().catch(() => ({}));
 
@@ -628,6 +624,10 @@ app.post("/notify-created", async (c) => {
       return c.json({ success: false, error: "Réservation introuvable — non enregistrée" }, 404);
     }
 
+    // 🔒 Accusé de réservation : propriétaire ou admin uniquement.
+    const auth = await requireOwnerOrAdmin(c, ride.user_id);
+    if (!auth.ok) return auth.response;
+
     const { title, message } = confirmationMessage(ride);
     const notif = await storeUserNotif(ride.user_id, title, message, "created", rideId);
     console.log(`📅 [RESERVATIONS/NOTIFY-CREATED] ${rideId} → accusé persisté`);
@@ -642,6 +642,9 @@ app.post("/notify-created", async (c) => {
 app.get("/mine/:userId", async (c) => {
   try {
     const userId = c.req.param("userId");
+    const auth = await requireOwnerOrAdmin(c, userId);
+    if (!auth.ok) return auth.response;
+
     const notifications = await getUserNotifs(userId);
     return c.json({ success: true, notifications });
   } catch (error) {

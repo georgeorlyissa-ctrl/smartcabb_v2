@@ -1,6 +1,7 @@
 import { Hono } from "npm:hono";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { sendFCMNotification, isFirebaseAdminConfigured } from './firebase-admin.ts';
+import { requireAdmin, requireUser, roleOf } from './auth-guard.ts';
 import {
   isPlaceholderDriverRecord,
   loadDriversLite,
@@ -37,10 +38,16 @@ const kv = { get: kvGet, set: kvSet, del: kvDel, getByPrefix: kvGetByPrefix };
  */
 app.post("/save-token", async (c) => {
   try {
+    const auth = await requireUser(c);
+    if (!auth.ok) return auth.response;
+
     const { userId, token } = await c.req.json();
 
     if (!userId || !token) {
       return c.json({ success: false, error: "userId et token requis" }, 400);
+    }
+    if (roleOf(auth.user) !== "admin" && String(auth.user.id) !== String(userId)) {
+      return c.json({ success: false, error: "Accès non autorisé" }, 403);
     }
 
     console.log(`💾 Sauvegarde token FCM pour ${userId}:`, token.substring(0, 20) + '...');
@@ -76,10 +83,16 @@ app.post("/save-token", async (c) => {
  */
 app.post("/register-driver-token", async (c) => {
   try {
+    const auth = await requireUser(c);
+    if (!auth.ok) return auth.response;
+
     const { driverId, fcmToken, platform, appVersion } = await c.req.json();
 
     if (!driverId || !fcmToken) {
       return c.json({ success: false, error: "driverId et fcmToken requis" }, 400);
+    }
+    if (roleOf(auth.user) !== "admin" && String(auth.user.id) !== String(driverId)) {
+      return c.json({ success: false, error: "Accès non autorisé" }, 403);
     }
 
     console.log(`🚗 Enregistrement token FCM pour conducteur ${driverId} (${platform || 'web'} ${appVersion || ''}):`, fcmToken.substring(0, 20) + '...');
@@ -255,10 +268,16 @@ app.post("/register-driver-token", async (c) => {
  */
 app.post("/register-passenger-token", async (c) => {
   try {
+    const auth = await requireUser(c);
+    if (!auth.ok) return auth.response;
+
     const { passengerId, fcmToken } = await c.req.json();
 
     if (!passengerId || !fcmToken) {
       return c.json({ success: false, error: "passengerId et fcmToken requis" }, 400);
+    }
+    if (roleOf(auth.user) !== "admin" && String(auth.user.id) !== String(passengerId)) {
+      return c.json({ success: false, error: "Accès non autorisé" }, 403);
     }
 
     console.log(`🧑 Enregistrement token FCM pour passager ${passengerId}:`, fcmToken.substring(0, 20) + '...');
@@ -307,6 +326,9 @@ app.post("/register-passenger-token", async (c) => {
  */
 app.get("/get-token/:userId", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const userId = c.req.param('userId');
 
     if (!userId) {
@@ -339,10 +361,16 @@ app.get("/get-token/:userId", async (c) => {
  */
 app.post("/test-notification", async (c) => {
   try {
+    const auth = await requireUser(c);
+    if (!auth.ok) return auth.response;
+
     const { userId } = await c.req.json();
 
     if (!userId) {
       return c.json({ success: false, error: "userId requis" }, 400);
+    }
+    if (roleOf(auth.user) !== "admin" && String(auth.user.id) !== String(userId)) {
+      return c.json({ success: false, error: "Accès non autorisé" }, 403);
     }
 
     console.log(`🧪 Test notification FCM pour ${userId}`);
@@ -410,6 +438,9 @@ app.post("/test-notification", async (c) => {
  */
 app.post("/send", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const { userId, title, body, data } = await c.req.json();
 
     if (!userId || !title || !body) {
@@ -467,6 +498,9 @@ app.post("/send", async (c) => {
  */
 app.post("/send-direct", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const { token, title, body, data } = await c.req.json();
 
     if (!token || !title || !body) {
@@ -522,6 +556,9 @@ app.post("/send-direct", async (c) => {
 
 app.get("/status", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const firebaseConfigured = isFirebaseAdminConfigured();
     const projectId = Deno.env.get('FIREBASE_PROJECT_ID');
     const hasServiceAccount = !!Deno.env.get('FIREBASE_SERVICE_ACCOUNT_JSON');
@@ -546,6 +583,9 @@ app.get("/status", async (c) => {
  */
 app.post("/broadcast", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const { title, message, target } = await c.req.json();
 
     if (!title || !message) {
@@ -638,6 +678,9 @@ app.get("/inbox", async (c) => {
  */
 app.get("/broadcasts", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const all = await kv.getByPrefix("broadcast:");
     const list = all
       .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())

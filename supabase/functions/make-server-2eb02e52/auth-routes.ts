@@ -9,9 +9,14 @@ import { Hono } from "npm:hono";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { isOTPRequired, peekOTPToken, verifyOTPToken } from "./otp-core.ts";
 import { readKvStrict } from "./driver-records.ts";
-import { rateLimiter } from "../lib/rate-limit.ts";
+import { rateLimiter, consumeRateLimit } from "../lib/rate-limit.ts";
 
 const app = new Hono();
+
+function clientIp(c: any): string {
+  const forwarded = c.req.header("x-forwarded-for") || "";
+  return String(forwarded).split(",")[0].trim() || c.req.header("x-real-ip") || "unknown";
+}
 
 // ─── Table KV ───────────────────────────────────────────────────────────────
 const KV_TABLE = "kv_store_2eb02e52";
@@ -80,14 +85,21 @@ app.post("/signup", rateLimiter(), async (c) => {
     const body = await c.req.json();
     const { email, password, phone, name, full_name, fullName, role } = body;
     const resolvedName = full_name || fullName || name || "Utilisateur";
+    const normalizedRole = String(role || "passenger").toLowerCase();
 
     console.log("📱 [AUTH/SIGNUP] Début inscription:", { email, phone, resolvedName, role });
 
     if (!password) return c.json({ success: false, error: "Mot de passe requis" }, 400);
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) {
+      return c.json({
+        success: false,
+        error: "Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.",
+      }, 400);
+    }
     if (!email && !phone) return c.json({ success: false, error: "Email ou téléphone requis" }, 400);
 
     // 🔒 Création de compte ADMIN : le secret propriétaire est obligatoire
-    if (role === "admin") {
+    if (normalizedRole === "admin") {
       const expectedSecret = Deno.env.get("ADMIN_CREATION_SECRET");
       const providedSecret = body.adminSecret || c.req.header("x-admin-secret");
       if (!expectedSecret || providedSecret !== expectedSecret) {
@@ -96,6 +108,9 @@ app.post("/signup", rateLimiter(), async (c) => {
           error: "Code de création admin requis ou invalide",
         }, 403);
       }
+    }
+    if (normalizedRole !== "passenger" && normalizedRole !== "admin") {
+      return c.json({ success: false, error: "Rôle invalide. Utilisez le parcours conducteur dédié." }, 400);
     }
 
     let finalEmail = email;
@@ -116,7 +131,6 @@ app.post("/signup", rateLimiter(), async (c) => {
     //   confirmé par SMS avant que le compte soit créé).
     // • Conducteurs / autres rôles : comportement piloté par `otpRequired`
     //   (rétrocompatible avec les clients déjà déployés).
-    const normalizedRole = String(role || "passenger").toLowerCase();
     const otpMandatory = normalizedRole === "passenger";
     let phoneVerified = false;
     if (normalizedPhone && (otpMandatory || await isOTPRequired())) {
@@ -173,7 +187,7 @@ app.post("/signup", rateLimiter(), async (c) => {
         full_name: resolvedName,
         name: resolvedName,
         phone: normalizedPhone,
-        role: role || "passenger",
+        role: normalizedRole,
         phone_verified: phoneVerified,
       },
     });
@@ -195,7 +209,7 @@ app.post("/signup", rateLimiter(), async (c) => {
       email: normalizedEmail,
       full_name: resolvedName,
       phone: normalizedPhone,
-      role: role || "passenger",
+      role: normalizedRole,
       phoneVerified,
       phoneVerifiedAt: phoneVerified ? new Date().toISOString() : null,
       balance: 0,
@@ -205,7 +219,7 @@ app.post("/signup", rateLimiter(), async (c) => {
 
     try {
       await kvSet(`profile:${data.user.id}`, profile);
-      await kvSet(`${role || "passenger"}:${data.user.id}`, profile);
+      await kvSet(`${normalizedRole}:${data.user.id}`, profile);
       console.log("✅ [AUTH/SIGNUP] Profil KV sauvegardé");
     } catch (kvError) {
       console.error("⚠️ [AUTH/SIGNUP] Erreur KV (non bloquant):", kvError);
@@ -402,10 +416,21 @@ app.post("/delete-user-by-phone", async (c) => {
 
 app.post("/check-phone-exists", async (c) => {
   try {
+    const ip = clientIp(c);
+    const ipQuota = await consumeRateLimit("check_phone_ip_hour", ip, 20, 3600 * 1000);
+    if (!ipQuota.allowed) {
+      return c.json({ success: false, exists: false, error: "Trop de vérifications. Réessayez plus tard." }, 429);
+    }
+
     const { phoneNumber } = await c.req.json();
     const normalizedPhone = normalizePhoneNumber(phoneNumber);
     if (!normalizedPhone) {
       return c.json({ success: false, exists: false, error: "Format de numéro invalide" }, 400);
+    }
+
+    const phoneQuota = await consumeRateLimit("check_phone_num_hour", normalizedPhone, 5, 3600 * 1000);
+    if (!phoneQuota.allowed) {
+      return c.json({ success: false, exists: false, error: "Trop de vérifications pour ce numéro. Réessayez plus tard." }, 429);
     }
 
     const phoneDigits = normalizedPhone.replace(/\D/g, "");
@@ -424,7 +449,8 @@ app.post("/check-phone-exists", async (c) => {
       return userPhone && normalizePhoneNumber(userPhone) === normalizedPhone;
     });
 
-    return c.json({ success: true, exists: !!targetUser, userId: targetUser?.id || null });
+    // Pas d'identifiant interne dans la réponse : évite l'énumération de comptes.
+    return c.json({ success: true, exists: !!targetUser });
   } catch (error) {
     console.error("❌ [AUTH/CHECK-PHONE-EXISTS] Erreur:", error);
     return c.json({ success: false, exists: false, error: "Erreur serveur" }, 500);
@@ -437,8 +463,11 @@ app.post("/reset-password-phone", async (c) => {
   try {
     const { phoneNumber, otpToken, newPassword } = await c.req.json();
 
-    if (!newPassword || newPassword.length < 6) {
-      return c.json({ success: false, error: "Le mot de passe doit contenir au moins 6 caractères" }, 400);
+    if (!newPassword || newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
+      return c.json({
+        success: false,
+        error: "Le mot de passe doit contenir au moins 8 caractères, dont une lettre et un chiffre.",
+      }, 400);
     }
 
     const normalizedPhone = normalizePhoneNumber(phoneNumber);

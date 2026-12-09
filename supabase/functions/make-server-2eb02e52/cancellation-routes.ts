@@ -1,5 +1,6 @@
 import { Hono } from "npm:hono";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { requireAdmin, requireAnyOwnerOrAdmin, requireOwnerOrAdmin } from "./auth-guard.ts";
 
 const app = new Hono();
 
@@ -23,6 +24,9 @@ async function kvGetByPrefix(prefix: string): Promise<any[]> {
 // ============================================
 app.get("/all", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     console.log('📊 Récupération de toutes les annulations...');
     
     // Récupérer toutes les annulations
@@ -63,6 +67,9 @@ app.get("/all", async (c) => {
 // ============================================
 app.get("/stats", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const allCancellations = await kvGetByPrefix('cancellation:');
     
     const stats = {
@@ -109,7 +116,9 @@ app.get("/stats", async (c) => {
 app.get("/passenger/:passengerId", async (c) => {
   try {
     const passengerId = c.req.param('passengerId');
-    
+    const auth = await requireOwnerOrAdmin(c, passengerId);
+    if (!auth.ok) return auth.response;
+
     const allCancellations = await kvGetByPrefix('cancellation:');
     const passengerCancellations = allCancellations.filter((c: any) => 
       c.passengerId === passengerId
@@ -141,7 +150,9 @@ app.get("/passenger/:passengerId", async (c) => {
 app.get("/driver/:driverId", async (c) => {
   try {
     const driverId = c.req.param('driverId');
-    
+    const auth = await requireOwnerOrAdmin(c, driverId);
+    if (!auth.ok) return auth.response;
+
     const allCancellations = await kvGetByPrefix('cancellation:');
     const driverCancellations = allCancellations.filter((c: any) => 
       c.driverId === driverId
@@ -179,7 +190,14 @@ app.get("/:id", async (c) => {
     if (!cancellation) {
       return c.json({ success: false, error: "Annulation non trouvée" }, 404);
     }
-    
+
+    // 🔒 Propriétaire (passager/chauffeur) ou admin uniquement.
+    const auth = await requireAnyOwnerOrAdmin(c, [
+      cancellation.passengerId,
+      cancellation.driverId,
+    ]);
+    if (!auth.ok) return auth.response;
+
     return c.json({
       success: true,
       cancellation
@@ -195,6 +213,9 @@ app.get("/:id", async (c) => {
 // ============================================
 app.delete("/:id", async (c) => {
   try {
+    const auth = await requireAdmin(c);
+    if (!auth.ok) return auth.response;
+
     const cancellationId = c.req.param('id');
     
     const cancellation = await kvGet(`cancellation:${cancellationId}`);
