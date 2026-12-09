@@ -42,6 +42,50 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-09 (79) — Retrait des mots de passe de test du code public
+
+- **Commit** : `c1cf706` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / chore
+- **Objectif** : supprimer tous les mots de passe de test codés en dur dans le dépôt public et neutraliser le compte passager de test dont le mot de passe était public.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `console-login-help.ts` | **Supprimé** (aide console contenant les identifiants de test) |
+| `lib/auth-service.ts` | Suppression de l'affichage des identifiants de test dans la console |
+| `components/admin/CreateTestUsers.tsx` | Mots de passe générés aléatoirement à l'ouverture, affichés une seule fois, jamais codés en dur |
+| `components/driver/DriverSignupDiagnostic.tsx` | Mot de passe de test généré aléatoirement |
+| `components/admin/AdminQuickSetup.tsx` | **Supprimé** (page `/admin/setup` affichant un mot de passe admin par défaut) |
+| `components/DatabaseSetupModal.tsx` | **Supprimé** (instructions avec mot de passe admin par défaut) |
+| `App.tsx` | Retrait de la route `/admin/setup` et de l'import associé |
+| `docs/debug-auth-error.md` | Remplacement des mots de passe d'exemple par des placeholders |
+| `docs/CHANGELOG_TECHNIQUE.md` | Retrait de la mention du mot de passe de test + cette entrée |
+
+### Description technique
+- Aucun mot de passe de test n'est plus présent dans le code source. Les outils de test génèrent un mot de passe aléatoire localement (`crypto.getRandomValues` / `crypto.randomUUID`) et l'affichent une seule fois à l'opérateur.
+- Les pages de configuration qui affichaient des identifiants admin par défaut ont été supprimées (`/admin/setup`).
+- Le compte passager de test `+243990666662` a été **fait tourner** : son mot de passe public `Test1234` ne fonctionne plus (login → **401**). Le nouveau mot de passe est aléatoire et n'est stocké nulle part dans le dépôt.
+- Le compte de test existe toujours ; s'il n'est plus nécessaire, le supprimer via Supabase Dashboard → Authentication → Users.
+
+### Impact produit / comportement visible
+- La route `/admin/setup` n'existe plus (404). Les administrateurs utilisent `/admin/signup` ou Supabase Dashboard pour créer un compte admin.
+- L'outil « Créer des utilisateurs de test » reste disponible mais génère des mots de passe aléatoires, affichés une seule fois après création.
+- Le compte passager de test n'est plus accessible avec l'ancien mot de passe public.
+
+### Risques & rollback
+- **Risque** : si un opérateur avait mémorisé l'ancien mot de passe du compte passager de test, il ne fonctionne plus ; réinitialiser via Supabase Dashboard si nécessaire.
+- **Rollback** : `git revert c1cf706` restaurerait les fichiers supprimés et les mots de passe codés en dur — **déconseillé**. En cas de besoin, recréer un compte de test avec un mot de passe aléatoire.
+
+### Tests / vérifications
+- [x] Recherche de contrôle : plus aucune occurrence de `Test1234`, `Admin1234`, `TestPass123!` ou `Admin123!` dans le code
+- [x] `npx tsc --noEmit` — pas de nouvelle erreur sur les fichiers modifiés
+- [x] `npm run build` — OK (Vite, 23,49 s)
+- [x] Ancien mot de passe du passager de test → **401** après rotation
+- [ ] Suppression définitive du compte de test via Supabase Dashboard (action admin)
+
+---
+
 ## 2026-12-09 (78) — Sécurité API : autorisation renforcée sur les routes sensibles
 
 - **Commit** : `2341399` (branche `main`, poussé sur `origin`)
