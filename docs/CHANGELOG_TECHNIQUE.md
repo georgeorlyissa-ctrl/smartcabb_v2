@@ -84,12 +84,15 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ### Tests / vérifications
 - [x] `npx tsc --noEmit` — aucune nouvelle erreur sur les fichiers modifiés (erreurs Deno pré-existantes inchangées)
-- [ ] `npm run build` — à relancer après déploiement
-- [ ] Vérification production : les routes sensibles sans session renvoient 401
-- [ ] Vérification production : parcours admin réservations/contact/FCM
-- [ ] Vérification production : parcours chauffeur réservations/presence/notify-accept
-- [ ] Vérification production : parcours passager fidélité/notify-created
-- [ ] Vérification production : inscription avec mot de passe faible refusée
+- [x] `npm run build` — OK (Vite, 30,62 s)
+- [x] Edge Function redéployée manuellement
+- [x] Sans session, les routes sensibles testées renvoient **401** : `reservations/admin/all`, `contact/messages`, `cancellation/all`, `cancellation/stats`, `loyalty/:id`, `reservations/driver/:id`, `reservations/mine/:id`, `fcm/status`, `fcm/get-token/:id`, `fcm/save-token`, `fcm/send`, `fcm/broadcast`, `reservations/:id/assign`, `reservations/:id/confirm-deposit`, `loyalty/redeem`, `contact/mark-read`, `DELETE /cancellation/:id`
+- [x] Avec un jeton passager réel (compte de test) : profil/loyalty/réservations/historique/annulations **de soi** → 200 ; ressources d'un autre passager → **403** ; routes admin/FCM admin → **403**
+- [x] `POST /auth/signup` avec mot de passe faible → **400** (aucun compte créé)
+- [x] `POST /auth/check-phone-exists` → **200** sans `userId` (pas d'énumération d'identifiant)
+- [ ] Parcours chauffeur authentifié : le compte de test conducteur existe mais le mot de passe `Test1234` du code n'est plus valide ; test à refaire avec un compte chauffeur réel
+- [ ] Parcours admin authentifié (2FA) : test à faire avec le code email admin
+- [ ] `POST /rides/:id/incident` et `GET /:id/incidents` avec une course réelle : à tester avec un compte participant
 
 > Le rapport d'audit complet (avec preuves et matrice de tests) est conservé **hors dépôt**, dans `Documents/All about SmartCab App/Docs/`, car le dépôt GitHub est public et le rapport contient des chemins d'attaque.
 
