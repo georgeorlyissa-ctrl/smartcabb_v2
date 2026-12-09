@@ -42,6 +42,59 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-09 (78) — Sécurité API : autorisation renforcée sur les routes sensibles
+
+- **Commit** : `2341399` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / fix (OWASP API Top 10)
+- **Objectif** : corriger les contrôles d'autorisation manquants détectés lors de l'audit OWASP API Top 10 du 9 décembre 2026, sans casser les parcours admin/chauffeur/passager.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/functions/make-server-2eb02e52/reservation-routes.ts` | `requireAdmin` sur les routes admin ; `requireOwnerOrAdmin` sur les routes conducteur/passager ; suppression de l'acceptation de la clé anon |
+| `supabase/functions/make-server-2eb02e52/contact-routes.ts` | `requireAdmin` sur la lecture/marquage ; quota IP + validation de taille sur le formulaire public |
+| `supabase/functions/make-server-2eb02e52/cancellation-routes.ts` | `requireAdmin` sur la liste/statistiques/suppression ; `requireOwnerOrAdmin` sur passager/conducteur ; contrôle de propriété sur le détail |
+| `supabase/functions/make-server-2eb02e52/fcm-routes.ts` | Session obligatoire pour l'enregistrement des jetons, liaison au propriétaire ; `requireAdmin` sur get-token/send/broadcast/status |
+| `supabase/functions/make-server-2eb02e52/loyalty-routes.ts` | `requireOwnerOrAdmin` sur la lecture ; contrôle de propriété sur redeem/apply ; `requireAdmin` sur les stats |
+| `supabase/functions/make-server-2eb02e52/ride-routes.ts` | Incidents et journal réservés aux participants/admin ; identité du déclarant forcée côté serveur |
+| `supabase/functions/make-server-2eb02e52/auth-routes.ts` | Politique de mot de passe serveur, liste blanche des rôles, quota sur `check-phone-exists`, suppression du `userId` dans la réponse |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Réservations** : `GET /admin/all`, `POST /:id/assign`, `/:id/admin-status`, `/:id/reopen` exigent `requireAdmin` (JWT admin + 2FA). `GET /driver/:driverId`, `POST /:id/driver-status`, `/:id/presence` exigent le conducteur assigné ou un admin. `POST /:id/confirm-deposit` est admin. `POST /notify-created`, `GET /mine/:userId` sont propriétaire/admin. `POST /notify-accept` n'accepte plus la clé anon : conducteur assigné ou admin uniquement.
+- **FCM** : `save-token` et `register-*-token` exigent une session et vérifient que l'identifiant du corps correspond à `auth.user.id` (sauf admin). `get-token`, `send`, `send-direct`, `broadcast`, `broadcasts` et `status` sont admin. `test-notification` est limité à soi-même (ou admin).
+- **Contact** : `GET /messages` et `POST /mark-read` sont admin. Le `POST /` public est limité à 10 messages/heure/IP, 2 000 caractères, avec validation email.
+- **Annulations** : liste/statistiques/suppression admin ; passager/conducteur propriétaire ; détail contrôlé par `requireAnyOwnerOrAdmin`.
+- **Fidélité** : lecture propriétaire/admin ; redeem/apply réservés au passager propriétaire (ou admin) ; stats admin.
+- **Incidents** : `POST /rides/:id/incident` vérifie que l'appelant est le passager, le chauffeur assigné ou un admin, et force `reporterType`/`reporterId` côté serveur. `GET /:id/incidents` et `/:id/journal` sont réservés aux participants/admin.
+- **Inscription** : mot de passe minimum 8 caractères avec lettre et chiffre ; rôles publics limités à `passenger` (admin via secret, conducteur via `/drivers/signup`) ; `check-phone-exists` limité par IP/numéro et ne renvoie plus l'identifiant interne.
+
+### Impact produit / comportement visible
+- Les clients admin/chauffeur/passager continuent d'utiliser la clé anon dans leur code, mais `lib/api-auth-interceptor.ts` la remplace par le JWT de session (et ajoute `x-admin-2fa` pour l'admin). Les appels authentifiés restent donc fonctionnels.
+- Un appel sans session sur ces routes renvoie désormais **401** au lieu de données ou d'une validation métier.
+- Les anciens clients qui appelaient ces routes sans session seront bloqués : c'est le comportement attendu.
+- Le formulaire de contact public reste ouvert, mais limité.
+
+### Risques & rollback
+- **Risque** : si un client n'envoie pas de JWT (session absente/expirée), les écrans réservations/FCM/fidélité afficheront une erreur d'authentification. Vérifier les parcours avec un compte chauffeur et un compte admin réels.
+- **Risque** : la politique de mot de passe renforcée s'applique aux nouvelles inscriptions et aux réinitialisations ; les comptes existants ne sont pas modifiés.
+- **Déploiement** : la Edge Function doit être redéployée manuellement après le push.
+- **Rollback** : `git revert 2341399` + redéploiement de la Edge Function.
+
+### Tests / vérifications
+- [x] `npx tsc --noEmit` — aucune nouvelle erreur sur les fichiers modifiés (erreurs Deno pré-existantes inchangées)
+- [ ] `npm run build` — à relancer après déploiement
+- [ ] Vérification production : les routes sensibles sans session renvoient 401
+- [ ] Vérification production : parcours admin réservations/contact/FCM
+- [ ] Vérification production : parcours chauffeur réservations/presence/notify-accept
+- [ ] Vérification production : parcours passager fidélité/notify-created
+- [ ] Vérification production : inscription avec mot de passe faible refusée
+
+> Le rapport d'audit complet (avec preuves et matrice de tests) est conservé **hors dépôt**, dans `Documents/All about SmartCab App/Docs/`, car le dépôt GitHub est public et le rapport contient des chemins d'attaque.
+
+---
+
 ## 2026-12-09 (77) — Commande de course immédiate suspendue par un interrupteur admin
 
 - **Commit** : `c87e329` + `a938911` (branche `main`, poussés sur `origin`)
