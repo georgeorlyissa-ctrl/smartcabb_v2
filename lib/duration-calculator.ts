@@ -145,27 +145,13 @@ export function getCurrentTrafficConditions(): {
  * - Embouteillages extrêmes : 8-10 km/h
  */
 export function calculateDuration(distanceKm: number): number {
-  const now = new Date();
-  const hour = now.getHours();
-  
-  let averageSpeed: number;
-  
-  // 🎯 VITESSES CALIBRÉES SUR GOOGLE MAPS (Kinshasa 2025)
-  if ((hour >= 5 && hour < 7) || (hour >= 22 || hour < 5)) {
-    // Trafic fluide (nuit/tôt le matin)
-    averageSpeed = 27.5; // km/h
-  } else if ((hour >= 7 && hour < 9) || (hour >= 19 && hour < 22)) {
-    // Trafic modéré (début/fin de journée)
-    averageSpeed = 16.5; // km/h
-  } else if (hour >= 9 && hour < 17) {
-    // 🎯 Trafic dense journée (9h-17h) - CALIBRÉ SUR GOOGLE MAPS
-    // Google Maps : 5.7 km en 27 min = 12.7 km/h
-    averageSpeed = 13.0; // km/h (légèrement au-dessus pour être conservateur)
-  } else {
-    // Par défaut
-    averageSpeed = 15; // km/h
-  }
-  
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) return 0;
+
+  // Une seule source de vérité pour la vitesse moyenne : le profil de trafic
+  // horaire de Kinshasa (getCurrentTrafficConditions).
+  const traffic = getCurrentTrafficConditions();
+  let averageSpeed = traffic.averageSpeedKmh;
+
   // Ajustements selon la distance (courtes distances = plus lent)
   if (distanceKm < 2) {
     // Courtes distances : beaucoup d'arrêts/démarrages
@@ -174,14 +160,10 @@ export function calculateDuration(distanceKm: number): number {
     // Longues distances : possibilité d'utiliser des axes rapides
     averageSpeed *= 1.1;
   }
-  
-  // Calcul de la durée en minutes
+
+  // Calcul de la durée en minutes + buffer de sécurité (4 %)
   const durationMinutes = (distanceKm / averageSpeed) * 60;
-  
-  // Ajouter un buffer de sécurité (3-5%)
-  const buffer = durationMinutes * 0.04;
-  
-  return Math.round(durationMinutes + buffer);
+  return Math.round(durationMinutes * 1.04);
 }
 
 /**

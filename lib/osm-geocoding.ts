@@ -274,12 +274,24 @@ export async function osrmRoute(
   steps: any[];
 } | null> {
   try {
-    const url = `${OSRM_URL}/${start.lng},${start.lat};${end.lng},${end.lat}?overview=full&geometries=geojson&steps=true`;
+    // Alternatives OSRM : privilégier l'itinéraire le plus court parmi ceux
+    // qui restent à moins de 15 % du temps du plus rapide.
+    const url = `${OSRM_URL}/${start.lng},${start.lat};${end.lng},${end.lat}?overview=full&geometries=geojson&steps=true&alternatives=true`;
     const response = await fetch(url, { headers: { Accept: 'application/json' } });
     if (!response.ok) return null;
     const data = await response.json();
-    const route = data?.routes?.[0];
-    if (data?.code !== 'Ok' || !route?.geometry?.coordinates?.length) return null;
+    const routes = Array.isArray(data?.routes) ? data.routes : [];
+    if (data?.code !== 'Ok' || routes.length === 0) return null;
+    const fastest = Math.min(...routes.map((r: any) => Number(r.duration) || Infinity));
+    const candidates = routes.filter((r: any) =>
+      Number.isFinite(fastest) && Number(r.duration) <= fastest * 1.15
+    );
+    const pool = candidates.length ? candidates : routes;
+    const route = pool.reduce(
+      (best: any, r: any) => (Number(r.distance) < Number(best.distance) ? r : best),
+      pool[0],
+    );
+    if (!route?.geometry?.coordinates?.length) return null;
 
     const coordinates = route.geometry.coordinates.map(([lng, lat]: [number, number]) => ({
       lat,

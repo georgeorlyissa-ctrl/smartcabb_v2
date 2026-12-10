@@ -653,7 +653,10 @@ async function osrmDirections(origin: string, destination: string): Promise<any 
     const [dLat, dLng] = destination.split(',').map(Number);
     if (![oLat, oLng, dLat, dLng].every(Number.isFinite)) return null;
 
-    const url = `https://router.project-osrm.org/route/v1/driving/${oLng},${oLat};${dLng},${dLat}?overview=full&geometries=geojson&steps=true`;
+    // `alternatives=true` : OSRM peut proposer un itinéraire plus court que
+    // le « plus rapide » par défaut. On choisit le plus court parmi ceux qui
+    // ne sont pas beaucoup plus lents (≤ 15 %), pour se rapprocher de Yango.
+    const url = `https://router.project-osrm.org/route/v1/driving/${oLng},${oLat};${dLng},${dLat}?overview=full&geometries=geojson&steps=true&alternatives=true`;
     const response = await fetch(url, {
       headers: {
         'User-Agent': 'SmartCabb/1.0 (https://smartcabb.com; contact@smartcabb.com)',
@@ -662,14 +665,26 @@ async function osrmDirections(origin: string, destination: string): Promise<any 
     });
     if (!response.ok) return null;
     const data = await response.json();
-    const route = data?.routes?.[0];
-    if (data?.code !== 'Ok' || !route?.geometry?.coordinates?.length) return null;
+    const routes = Array.isArray(data?.routes) ? data.routes : [];
+    if (data?.code !== 'Ok' || routes.length === 0) return null;
+
+    const fastestDuration = Math.min(...routes.map((r: any) => Number(r.duration) || Infinity));
+    const candidates = routes.filter((r: any) =>
+      Number.isFinite(fastestDuration) && Number(r.duration) <= fastestDuration * 1.15
+    );
+    const route = (candidates.length ? candidates : routes).reduce(
+      (best: any, r: any) => (Number(r.distance) < Number(best.distance) ? r : best),
+      (candidates.length ? candidates : routes)[0],
+    );
+    if (!route?.geometry?.coordinates?.length) return null;
 
     const coordinates = route.geometry.coordinates.map(([lng, lat]: [number, number]) => ({ lat, lng }));
     const leg = route.legs?.[0];
     return {
       distance: Number(route.distance) / 1000,
       duration: Number(route.duration) / 60,
+      durationFreeFlow: Number(route.duration) / 60,
+      trafficAware: false,
       coordinates,
       polyline: '',
       steps: (leg?.steps || []).map((step: any) => ({
@@ -711,6 +726,7 @@ app.get('/directions', async (c) => {
       key:            apiKey,
       mode:           'driving',
       departure_time: 'now',
+      traffic_model:  'best_guess',
       language:       'fr',
     });
     if (waypoints) params.append('waypoints', waypoints);
@@ -736,9 +752,19 @@ app.get('/directions', async (c) => {
     });
     coordinates.push({ lat: leg.end_location.lat, lng: leg.end_location.lng });
 
+    // ⏱️ Google Directions retourne `duration_in_traffic` quand
+    // `departure_time` est fourni. L'ancien code utilisait `leg.duration`
+    // (conditions idéales) → 12 km annoncés en 16 min à Kinshasa.
+    const trafficDurationSec = Number(leg.duration_in_traffic?.value || 0);
+    const freeFlowDurationSec = Number(leg.duration?.value || 0);
+    const effectiveDurationSec = trafficDurationSec > 0 ? trafficDurationSec : freeFlowDurationSec;
+
     const routeResult = {
       distance:  leg.distance.value / 1000,
-      duration:  leg.duration.value / 60,
+      duration:  effectiveDurationSec / 60,
+      durationFreeFlow: freeFlowDurationSec > 0 ? freeFlowDurationSec / 60 : null,
+      trafficAware: trafficDurationSec > 0,
+      source: 'google',
       coordinates,
       polyline:  route.overview_polyline.points,
       steps:     leg.steps.map((step: any) => ({
@@ -750,7 +776,7 @@ app.get('/directions', async (c) => {
       })),
     };
 
-    console.log(`✅ [DIRECTIONS] ${routeResult.distance.toFixed(1)} km, ${Math.round(routeResult.duration)} min`);
+    console.log(`✅ [DIRECTIONS] ${routeResult.distance.toFixed(1)} km, ${Math.round(routeResult.duration)} min (trafic=${routeResult.trafficAware})`);
     return c.json({ route: routeResult });
 
   } catch (error) {

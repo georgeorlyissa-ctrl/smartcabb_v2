@@ -62,7 +62,7 @@ function toRad(degrees: number): number {
 async function calculateGoogleRoute(
   from: Location,
   to: Location
-): Promise<{ distance: number; duration: number }> {
+): Promise<{ distance: number; duration: number; trafficAware: boolean }> {
   console.log('🗺️ Calcul itinéraire Google Directions API...');
   
   const route = await GoogleMapsService.getDirections(from, to);
@@ -71,11 +71,12 @@ async function calculateGoogleRoute(
     throw new Error('Google Directions API returned no routes');
   }
   
-  console.log(`✅ Google Directions: ${route.distance.toFixed(1)} km, ${Math.round(route.duration)} min`);
+  console.log(`✅ Google Directions: ${route.distance.toFixed(1)} km, ${Math.round(route.duration)} min (trafic=${route.trafficAware === true})`);
   
   return {
     distance: route.distance,  // déjà en km
-    duration: route.duration   // déjà en minutes
+    duration: route.duration,  // déjà en minutes
+    trafficAware: route.trafficAware === true,
   };
 }
 
@@ -93,11 +94,21 @@ async function calculateOSRMRoute(
   try {
     const url =
       `https://router.project-osrm.org/route/v1/driving/` +
-      `${from.lng},${from.lat};${to.lng},${to.lat}?overview=false`;
+      `${from.lng},${from.lat};${to.lng},${to.lat}?overview=false&alternatives=true`;
     const response = await fetch(url, { signal: controller.signal });
     if (!response.ok) throw new Error(`OSRM HTTP ${response.status}`);
     const data = await response.json();
-    const route = data?.routes?.[0];
+    const routes = Array.isArray(data?.routes) ? data.routes : [];
+    if (routes.length === 0) throw new Error('OSRM: aucun itinéraire');
+    const fastest = Math.min(...routes.map((r: any) => Number(r.duration) || Infinity));
+    const candidates = routes.filter((r: any) =>
+      Number.isFinite(fastest) && Number(r.duration) <= fastest * 1.15
+    );
+    const pool = candidates.length ? candidates : routes;
+    const route = pool.reduce(
+      (best: any, r: any) => (Number(r.distance) < Number(best.distance) ? r : best),
+      pool[0],
+    );
     if (!route || typeof route.distance !== 'number' || route.distance <= 0) {
       throw new Error('OSRM: aucun itinéraire');
     }
@@ -172,8 +183,18 @@ export async function calculateRoute(
       { lat: toLat, lng: toLng }
     );
     
-    console.log(`✅ Google Directions: ${googleRoute.distance.toFixed(1)}km en ${Math.round(googleRoute.duration)}min (avec trafic réel)`);
-    
+    // Google peut renvoyer une durée « conditions idéales » si
+    // `duration_in_traffic` n'est pas disponible. Dans ce cas, on applique
+    // le modèle de trafic Kinshasa au lieu d'afficher 16 min pour 12 km.
+    const modelDuration = calculateDuration(googleRoute.distance);
+    // Même si Google fournit un trafic, on garde un plancher réaliste pour
+    // Kinshasa : 12 km ne peuvent pas être annoncés en 16 min aux heures denses.
+    const effectiveDuration = googleRoute.trafficAware
+      ? Math.max(googleRoute.duration, modelDuration * 0.75)
+      : modelDuration;
+
+    console.log(`✅ Google Directions: ${googleRoute.distance.toFixed(1)}km en ${Math.round(effectiveDuration)}min (trafic=${googleRoute.trafficAware})`);
+
     // Formater la distance
     let distanceText: string;
     if (googleRoute.distance < 1) {
@@ -184,13 +205,13 @@ export async function calculateRoute(
       distanceText = `${Math.round(googleRoute.distance)} km`;
     }
     
-    // Formater la durée GOOGLE (trafic réel)
+    // Formater la durée
     let durationText: string;
-    if (googleRoute.duration < 60) {
-      durationText = `${Math.round(googleRoute.duration)} min`;
+    if (effectiveDuration < 60) {
+      durationText = `${Math.round(effectiveDuration)} min`;
     } else {
-      const hours = Math.floor(googleRoute.duration / 60);
-      const mins = Math.round(googleRoute.duration % 60);
+      const hours = Math.floor(effectiveDuration / 60);
+      const mins = Math.round(effectiveDuration % 60);
       if (mins === 0) {
         durationText = `${hours}h`;
       } else {
@@ -200,7 +221,7 @@ export async function calculateRoute(
     
     return {
       distance: googleRoute.distance,
-      duration: Math.round(googleRoute.duration),
+      duration: Math.round(effectiveDuration),
       distanceText,
       durationText
     };
@@ -214,13 +235,11 @@ export async function calculateRoute(
         { lat: toLat, lng: toLng }
       );
 
-      // Durée : OSRM si cohérente, sinon vitesse réelle Kinshasa
-      let duration = osrmRoute.duration;
-      if (!duration || duration <= 0) {
-        duration = calculateDuration(osrmRoute.distance);
-      }
+      // OSRM calcule en conditions idéales (sans trafic). On applique
+      // toujours le modèle de trafic Kinshasa pour la durée.
+      const duration = calculateDuration(osrmRoute.distance);
 
-      console.log(`✅ OSRM: ${osrmRoute.distance.toFixed(1)}km en ${Math.round(duration)}min (réseau routier)`);
+      console.log(`✅ OSRM: ${osrmRoute.distance.toFixed(1)}km en ${Math.round(duration)}min (réseau routier + trafic Kinshasa)`);
 
       return {
         distance: osrmRoute.distance,
@@ -236,15 +255,15 @@ export async function calculateRoute(
 
     // 🎯 Facteur variable selon la distance (au lieu de l'ancien ×1,9 fixe
     // qui surestimait les trajets courts)
-    const urbanDetourFactor = urbanDetourFactor(distanceStraightLine);
-    const estimatedRealDistance = distanceStraightLine * urbanDetourFactor;
+    const detourFactor = urbanDetourFactor(distanceStraightLine);
+    const estimatedRealDistance = distanceStraightLine * detourFactor;
     
     // 🎯 Calculer la durée avec la vitesse réelle de Kinshasa (comme Google Maps)
     const duration = calculateDuration(estimatedRealDistance);
     
     console.log('🔄 Fallback intelligent appliqué:');
     console.log(`  - Distance à vol d'oiseau: ${distanceStraightLine.toFixed(1)} km`);
-    console.log(`  - Distance réelle estimée (×${urbanDetourFactor}): ${estimatedRealDistance.toFixed(1)} km`);
+    console.log(`  - Distance réelle estimée (×${detourFactor}): ${estimatedRealDistance.toFixed(1)} km`);
     console.log(`  - Durée calculée (vitesse réelle Kinshasa): ${duration} min`);
     
     // Formater la distance

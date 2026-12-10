@@ -35,7 +35,10 @@ export interface GooglePlace {
 
 export interface GoogleRoute {
   distance: number; // en kilomètres
-  duration: number; // en minutes
+  duration: number; // en minutes (trafic si disponible)
+  durationFreeFlow?: number | null;
+  trafficAware?: boolean;
+  source?: 'google' | 'osrm';
   coordinates: Array<{ lat: number; lng: number }>;
   polyline: string;
   steps: GoogleRouteStep[];

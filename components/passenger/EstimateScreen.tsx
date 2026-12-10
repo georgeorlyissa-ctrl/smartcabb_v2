@@ -972,8 +972,12 @@ export function EstimateScreen() {
         {/* Prix résumé */}
         <div className="flex items-center justify-between mb-3 px-1">
           <div>
-            {/* ✅ TRADUIT */}
-            <p className="text-xs text-muted-foreground">{t('price')}</p>
+            {/* ✅ TRADUIT — Business et Zone C sont facturés au forfait jour */}
+            <p className="text-xs text-muted-foreground">
+              {selectedVehicle === 'smart_business' || rideZone.zone === 'C'
+                ? (language === 'en' ? 'Daily rate' : 'Forfait journalier')
+                : t('price')}
+            </p>
             <div className="flex items-baseline gap-1.5">
               <span className={`text-2xl font-bold bg-gradient-to-r from-secondary to-primary bg-clip-text text-transparent ${loyaltyDiscount > 0 ? 'line-through opacity-50 text-lg' : ''}`}>
                 {finalPrice.toLocaleString()}
