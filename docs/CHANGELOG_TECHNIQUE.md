@@ -42,6 +42,54 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-10 (80) — Distance et durée des itinéraires : OSRM + trafic Kinshasa
+
+- **Commit** : `5defde9` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix / perf (calcul d'itinéraire)
+- **Objectif** : corriger les estimations incohérentes (ex. 12 km annoncés en 16 min) et se rapprocher du comportement de Yango, sans dépendre obligatoirement de Google Maps.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `lib/distance-calculator.ts` | Google : durée trafic si disponible ; OSRM : durée recalculée avec le trafic Kinshasa ; alternatives OSRM ; correction du fallback (`detourFactor`) |
+| `lib/duration-calculator.ts` | `calculateDuration()` utilise désormais le profil de trafic horaire (`getCurrentTrafficConditions`) au lieu d'une vitesse fixe |
+| `lib/google-maps-service.ts` | Champs `trafficAware`, `durationFreeFlow`, `source` dans `GoogleRoute` |
+| `lib/osm-geocoding.ts` | OSRM `alternatives=true` + choix du trajet le plus court parmi les alternatives ≤ 15 % plus lentes |
+| `supabase/functions/make-server-2eb02e52/google-maps-api.ts` | Google Directions : `traffic_model=best_guess` + `duration_in_traffic` ; OSRM : alternatives et source |
+| `components/passenger/EstimateScreen.tsx` | Libellé « Forfait journalier » pour Business / Zone C (évite la confusion avec un prix distance) |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Durée** : l'ancien code utilisait la durée brute OSRM (conditions idéales). Ex. 12 km à 45 km/h → 16 min. Désormais :
+  - Google Directions utilise `leg.duration_in_traffic` quand il est fourni ;
+  - sinon, la durée est calculée avec le profil de trafic Kinshasa (`getCurrentTrafficConditions`) et un buffer de 4 % ;
+  - un plancher de 75 % du modèle s'applique même si Google renvoie une durée trop optimiste.
+- **Distance** : OSRM est interrogé avec `alternatives=true`. Parmi les itinéraires à moins de 15 % du temps du plus rapide, le plus court en distance est retenu. Le fallback haversine × facteur variable a été corrigé (variable `detourFactor` qui masquait la fonction et provoquait une erreur TDZ).
+- **Source** : la réponse Directions expose `source: "google" | "osrm"` et `trafficAware`. En production le 10/12/2026, la source observée est **OSRM** : Google Directions n'est pas actif avec la clé serveur actuelle (API non activée/restriction). Le calcul ne dépend donc pas toujours de Google ; OSRM assure le calcul routier gratuit.
+- **Prix** : 360 000 CDF correspond au forfait journalier **Business** (160 USD × 2250), pas à un prix distance. Le libellé « Forfait journalier » est maintenant affiché pour Business et Zone C.
+
+### Impact produit / comportement visible
+- Les durées ne sont plus irréalistes : pour 12 km à 15 h, le modèle donne environ **45 min** (au lieu de 16 min).
+- La distance peut diminuer si OSRM trouve une alternative plus courte.
+- Les trajets Business/Zone C affichent clairement « Forfait journalier ».
+
+### Risques & rollback
+- **Risque** : les durées augmentent fortement par rapport à l'ancien affichage ; c'est voulu pour refléter le trafic réel. À calibrer avec des relevés terrain/Yango.
+- **Risque** : OSRM public n'a pas le trafic temps réel ; pour une précision maximale, activer Google Directions (`GOOGLE_MAPS_SERVER_API_KEY`, API Directions activée, clé serveur sans restriction referrer) ou un fournisseur trafic (Mapbox/HERE).
+- **Rollback** : `git revert 5defde9` + redéploiement de la Edge Function.
+
+### Tests / vérifications
+- [x] `npx tsc --noEmit` — aucune erreur sur `distance-calculator`, `duration-calculator`, `google-maps-service`, `osm-geocoding`
+- [x] `npm run build` — OK (Vite, 18,02 s)
+- [x] Edge Function redéployée
+- [x] `/maps/directions` testé : source `osrm`, 24,2 km / 20,4 min en conditions idéales (la durée finale est recalculée côté client)
+- [x] Modèle 12 km à 15 h 39 : **45 min**
+- [ ] Relevé terrain sur 3 trajets réels (dont Mbanza-Lemba → destination signalée) pour calibrer l'écart avec Yango
+- [ ] Activer Google Directions ou Mapbox/HERE pour le trafic temps réel
+
+---
+
 ## 2026-12-09 (79) — Retrait des mots de passe de test du code public
 
 - **Commit** : `c1cf706` (branche `main`, poussé sur `origin`)
