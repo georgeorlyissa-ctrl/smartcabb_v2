@@ -42,6 +42,48 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-11 (81) — Recherche d'adresses : proxy OSM Vercel et correctifs
+
+- **Commits** : `174d083`, `d1782a7`, `d152749` (branche `main`, poussés sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix (recherche d'adresses)
+- **Objectif** : faire apparaître les adresses/rues qui manquaient dans la barre de recherche et expliquer la dépendance aux fournisseurs.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `api/geocode.ts` | **Nouveau** proxy Vercel same-origin vers Photon + Nominatim (cache 10 min, CORS APK, 25 résultats) |
+| `lib/osm-geocoding.ts` | Utilise le proxy `/api/geocode` en priorité ; Nominatim attend son créneau au lieu de renvoyer vide ; URL absolue pour l'APK |
+| `supabase/functions/make-server-2eb02e52/google-maps-api.ts` | Correction TDZ `userLatNum` (recherche sans clé), fallback Google Geocoding, `email` Nominatim, erreurs Nominatim visibles |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Diagnostic
+- La barre de recherche utilisait Google Places en priorité, puis Photon/Nominatim.
+- Google Places/Directions/Geocoding n'est **pas activé** avec la clé serveur actuelle.
+- Depuis Supabase Edge, **Photon refuse la connexion** (`tcp connect error: Connection refused`) et **Nominatim renvoie HTTP 403**.
+- Le navigateur ne peut pas appeler Photon directement (pas de CORS), et Nominatim était souvent sauté par le limiteur de débit.
+- Résultat : seuls la base locale (~90 lieux) et quelques résultats partiels apparaissaient.
+
+### Correctifs
+- **Proxy Vercel** `/api/geocode` : Vercel joint Photon/Nominatim, le navigateur/APK appelle le même domaine. Cache mémoire 10 min, CORS limité aux origines SmartCabb/Capacitor, `Vary: Origin`, cache privé.
+- **Frontend** : `searchOSM()` appelle d'abord le proxy ; en cas d'échec, Photon/Nominatim directs. Nominatim attend 1,1 s au lieu de renvoyer `[]`.
+- **Backend** : correction de l'utilisation de `userLatNum` avant déclaration (la recherche OSM sans clé échouait), ajout d'un fallback Google Geocoding, `email` de contact Nominatim.
+- **Google** : la recherche reste prioritaire si Places/Geocoding est activé ; OSM est le secours gratuit.
+
+### Tests
+- [x] `/api/geocode` en production : `Kintambo` 16 résultats, `Boulevard du 30 Juin` 19, `Clinique Ngaliema` 9, `Mbanza Lemba` 6, `Kisenso` 19, `Avenue Colonel Mondjiba` 2, `Rond-point Kintambo` 13, `Marché de la Liberté` 1.
+- [x] Source observée : Photon (via Vercel).
+- [x] CORS : origine site/Capacitor reçoit `Access-Control-Allow-Origin` ; origine inconnue refusée ; `Vary: Origin` présent.
+- [x] `npm run build` OK ; `npx tsc --noEmit` sans nouvelle erreur sur les fichiers concernés.
+- [ ] Test visuel dans l'app passager avec un compte réel et plusieurs adresses.
+
+### Risques & rollback
+- **Risque** : Photon/Nominatim publics ont des limites d'usage ; le proxy Vercel peut être ralenti ou limité. Pour une production à fort volume, activer Google Places/Geocoding avec une clé serveur dédiée ou un fournisseur (Mapbox/LocationIQ/Geoapify), ou auto-héberger Photon.
+- **Risque** : `api/geocode.ts` est une fonction Vercel ; elle doit rester déployée (dossier `api/`).
+- **Rollback** : `git revert 174d083 d1782a7 d152749` + redéploiement Vercel/Edge Function.
+
+---
+
 ## 2026-12-10 (80) — Distance et durée des itinéraires : OSRM + trafic Kinshasa
 
 - **Commit** : `5defde9` (branche `main`, poussé sur `origin`)
