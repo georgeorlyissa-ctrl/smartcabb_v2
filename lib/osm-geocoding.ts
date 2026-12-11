@@ -177,8 +177,10 @@ function dedupe(results: OsmPlace[]): OsmPlace[] {
 /** Proxy same-origin `/api/geocode` (Vercel) : contourne les blocages CORS/réseau. */
 async function proxySearch(query: string, lat: number, lng: number): Promise<OsmPlace[]> {
   try {
+    // URL absolue : fonctionne aussi dans l'APK Capacitor, dont l'origine
+    // n'est pas toujours https://www.smartcabb.com.
     const response = await fetch(
-      `/api/geocode?q=${encodeURIComponent(query)}&lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}`,
+      `https://www.smartcabb.com/api/geocode?q=${encodeURIComponent(query)}&lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}`,
       { headers: { Accept: 'application/json' } },
     );
     if (!response.ok) return [];

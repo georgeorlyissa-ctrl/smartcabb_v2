@@ -176,7 +176,29 @@ function dedupe(results: Result[]): Result[] {
   return out;
 }
 
+function applyCors(req: any, res: any): void {
+  const origin = String(req.headers?.origin || '');
+  const allowed =
+    origin === 'https://www.smartcabb.com' ||
+    origin === 'https://smartcabb.com' ||
+    origin === 'capacitor://localhost' ||
+    origin === 'ionic://localhost' ||
+    /^http:\/\/localhost(:\d+)?$/.test(origin);
+  if (allowed) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Accept, Content-Type');
+  }
+}
+
 export default async function handler(req: any, res: any) {
+  applyCors(req, res);
+  if (req.method === 'OPTIONS') {
+    res.status(204).end();
+    return;
+  }
+
   const query = String(req.query?.q || req.query?.query || '').trim();
   if (query.length < 2) {
     res.status(400).json({ success: false, error: 'Requête trop courte', results: [] });
