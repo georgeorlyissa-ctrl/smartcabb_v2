@@ -184,9 +184,11 @@ function applyCors(req: any, res: any): void {
     origin === 'capacitor://localhost' ||
     origin === 'ionic://localhost' ||
     /^http:\/\/localhost(:\d+)?$/.test(origin);
+  // Vary doit être présent même sans Origin, sinon un cache CDN peut
+  // resservir une réponse sans ACAO à une requête cross-origin (APK).
+  res.setHeader('Vary', 'Origin');
   if (allowed) {
     res.setHeader('Access-Control-Allow-Origin', origin);
-    res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Accept, Content-Type');
   }
@@ -210,7 +212,7 @@ export default async function handler(req: any, res: any) {
   const key = `${normalize(query)}|${lat.toFixed(2)}|${lng.toFixed(2)}`;
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('Cache-Control', 'private, max-age=300, stale-while-revalidate=600');
     res.status(200).json({ success: true, results: cached.results, source: 'osm-cache' });
     return;
   }
@@ -248,7 +250,7 @@ export default async function handler(req: any, res: any) {
   }
   cache.set(key, { at: Date.now(), results });
 
-  res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+  res.setHeader('Cache-Control', 'private, max-age=300, stale-while-revalidate=600');
   res.status(200).json({
     success: true,
     results,
