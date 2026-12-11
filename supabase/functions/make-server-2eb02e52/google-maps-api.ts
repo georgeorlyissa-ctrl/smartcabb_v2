@@ -137,6 +137,7 @@ async function nominatimSearch(
   url.searchParams.set('accept-language', 'fr');
   url.searchParams.set('addressdetails', '1');
   url.searchParams.set('dedupe', '1');
+  url.searchParams.set('email', 'contact@smartcabb.com');
   // Biais doux autour de Kinshasa : bounded=0 => n'exclut pas le reste du pays.
   url.searchParams.set('viewbox', `${lng - 0.6},${lat + 0.6},${lng + 0.6},${lat - 0.6}`);
   url.searchParams.set('bounded', '0');
@@ -147,7 +148,7 @@ async function nominatimSearch(
       'Accept': 'application/json',
     },
   });
-  if (!response.ok) return [];
+  if (!response.ok) throw new Error(`Nominatim HTTP ${response.status}`);
   const data = await response.json();
   const rows = Array.isArray(data) ? data : [];
 
@@ -325,17 +326,20 @@ app.get('/search', async (c) => {
       return c.json({ results: [] });
     }
 
+    // ⚠️ Les coordonnées doivent être définies AVANT le branchement sans clé :
+    // l'ancien code utilisait `userLatNum`/`userLngNum` avant leur déclaration
+    // (TDZ), ce qui faisait échouer toute la recherche OSM sans clé Google.
+    const userLat = c.req.query('lat') || '-4.3276';
+    const userLng = c.req.query('lng') || '15.3136';
+    const userLatNum = parseFloat(userLat);
+    const userLngNum = parseFloat(userLng);
+
     const apiKey = getApiKey();
     if (!apiKey) {
       console.warn('⚠️ [SEARCH] Clé Google absente → recherche OpenStreetMap');
       const osmResults = await osmSearch(query, userLatNum, userLngNum);
       return c.json({ results: osmResults, status: 'OK', source: 'osm' });
     }
-
-    const userLat = c.req.query('lat') || '-4.3276';
-    const userLng = c.req.query('lng') || '15.3136';
-    const userLatNum = parseFloat(userLat);
-    const userLngNum = parseFloat(userLng);
 
     console.log(`🔍 [SEARCH] "${query}" depuis (${userLat}, ${userLng})`);
 
@@ -492,6 +496,50 @@ app.get('/search', async (c) => {
     });
 
     // ═══════════════════════════════════════════════════
+    // ÉTAPE 3bis : Google Geocoding (si Places est refusé/limite)
+    // Permet de retrouver une adresse même quand Places API n'est pas activée,
+    // à condition que Geocoding API le soit sur la clé serveur.
+    // ═══════════════════════════════════════════════════
+    let geocodeResults: any[] = [];
+    if (autocompleteResults.length + transformedTextSearch.length === 0) {
+      try {
+        const geoParams = new URLSearchParams({
+          address: `${query}, Kinshasa, RDC`,
+          components: 'country:CD',
+          language: 'fr',
+          key: apiKey,
+        });
+        const geoResponse = await fetch(
+          `https://maps.googleapis.com/maps/api/geocode/json?${geoParams}`
+        );
+        const geoData = await geoResponse.json();
+        if (geoData.status === 'OK' && Array.isArray(geoData.results)) {
+          geocodeResults = geoData.results.slice(0, 10).map((r: any) => {
+            const lat = Number(r.geometry?.location?.lat);
+            const lng = Number(r.geometry?.location?.lng);
+            const name = r.address_components?.[0]?.long_name
+              || String(r.formatted_address || query).split(',')[0];
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+            return {
+              id: r.place_id,
+              placeId: r.place_id,
+              name,
+              description: r.formatted_address,
+              coordinates: { lat, lng },
+              distance: haversine(userLatNum, userLngNum, lat, lng),
+              source: 'google_geocoding',
+            };
+          }).filter(Boolean);
+          console.log(`✅ [GEOCODING] ${geocodeResults.length} adresses pour "${query}"`);
+        } else {
+          console.warn(`⚠️ [GEOCODING] Google: ${geoData.status}`);
+        }
+      } catch (e) {
+        console.warn('⚠️ [GEOCODING] Erreur:', e);
+      }
+    }
+
+    // ═══════════════════════════════════════════════════
     // ÉTAPE 4 : Secours OpenStreetMap (toujours, pour compléter)
     // Google Autocomplete est plafonné à 5 prédictions ; OSM apporte
     // les rues/adresses qui manquent, même sans facturation Google.
@@ -500,7 +548,7 @@ app.get('/search', async (c) => {
 
     const seen = new Set<string>();
     const merged: any[] = [];
-    for (const result of [...autocompleteResults, ...transformedTextSearch, ...osmResults]) {
+    for (const result of [...autocompleteResults, ...transformedTextSearch, ...geocodeResults, ...osmResults]) {
       const name = normalizeQuery(result.name);
       if (!name) continue;
       const lat = Number(result?.coordinates?.lat);

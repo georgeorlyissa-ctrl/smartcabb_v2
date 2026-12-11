@@ -110,7 +110,10 @@ async function photonSearch(query: string, lat: number, lng: number): Promise<Os
 
 async function nominatimSearch(query: string, lat: number, lng: number): Promise<OsmPlace[]> {
   const wait = 1100 - (Date.now() - lastNominatimAt);
-  if (wait > 0) return []; // Photon suffit ; on ne martèle pas Nominatim.
+  // Photon peut être bloqué par CORS dans le navigateur : on attend le
+  // créneau Nominatim au lieu de renvoyer vide, sinon aucune adresse
+  // n'apparaît pendant que l'utilisateur tape.
+  if (wait > 0) await sleep(wait);
   lastNominatimAt = Date.now();
 
   const url = new URL(`${NOMINATIM_URL}/search`);
@@ -121,6 +124,7 @@ async function nominatimSearch(query: string, lat: number, lng: number): Promise
   url.searchParams.set('accept-language', 'fr');
   url.searchParams.set('addressdetails', '1');
   url.searchParams.set('dedupe', '1');
+  url.searchParams.set('email', 'contact@smartcabb.com');
   url.searchParams.set('viewbox', `${lng - 0.6},${lat + 0.6},${lng + 0.6},${lat - 0.6}`);
   url.searchParams.set('bounded', '0');
 
@@ -170,7 +174,23 @@ function dedupe(results: OsmPlace[]): OsmPlace[] {
   return out;
 }
 
-/** Recherche OSM (Photon + Nominatim) avec cache. */
+/** Proxy same-origin `/api/geocode` (Vercel) : contourne les blocages CORS/réseau. */
+async function proxySearch(query: string, lat: number, lng: number): Promise<OsmPlace[]> {
+  try {
+    const response = await fetch(
+      `/api/geocode?q=${encodeURIComponent(query)}&lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}`,
+      { headers: { Accept: 'application/json' } },
+    );
+    if (!response.ok) return [];
+    const data = await response.json();
+    if (!data?.success || !Array.isArray(data.results)) return [];
+    return data.results as OsmPlace[];
+  } catch {
+    return [];
+  }
+}
+
+/** Recherche OSM (proxy Vercel, puis Photon + Nominatim) avec cache. */
 export async function searchOSM(
   query: string,
   lat = -4.3276,
@@ -183,6 +203,15 @@ export async function searchOSM(
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.results;
 
+  // 1) Proxy Vercel (fiable : même origine, réseau Vercel)
+  const proxied = await proxySearch(q, lat, lng);
+  if (proxied.length > 0) {
+    const scoped = proxied.slice(0, 25);
+    cache.set(key, { at: Date.now(), results: scoped });
+    return scoped;
+  }
+
+  // 2) Appels directs (utile en local ou si le proxy n'est pas déployé)
   let photon: OsmPlace[] = [];
   try {
     photon = await photonSearch(q, lat, lng);
