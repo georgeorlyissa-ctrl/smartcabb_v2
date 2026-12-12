@@ -82,16 +82,28 @@ function formatInstruction(raw?: string): string {
   if (!text) return 'Suivez l’itinéraire';
   const lower = text.toLowerCase();
   const road = text
-    .replace(/^(turn|continue|merge|fork|roundabout|depart|arrive)\s*(slight\s+)?(left|right|straight)?\s*/i, '')
+    .replace(
+      /^(depart|turn|new name|continue|merge|on ramp|off ramp|fork|end of road|roundabout|rotary|roundabout turn|notification|arrive)\s*(slight\s+|sharp\s+)?(left|right|straight|uturn)?\s*/i,
+      '',
+    )
     .trim();
   const suffix = road ? ` sur ${road}` : '';
   if (lower.includes('arrive')) return 'Vous êtes arrivé à destination';
   if (lower.includes('depart')) return 'Démarrez et suivez l’itinéraire';
-  if (lower.includes('roundabout')) return 'Prenez le rond-point et suivez la sortie indiquée';
+  if (lower.includes('roundabout') || lower.includes('rotary')) return 'Prenez le rond-point et suivez la sortie indiquée';
+  if (lower.includes('uturn')) return 'Faites demi-tour dès que possible';
+  if (lower.includes('slight left')) return `Tournez légèrement à gauche${suffix}`;
+  if (lower.includes('slight right')) return `Tournez légèrement à droite${suffix}`;
   if (lower.includes('left')) return `Tournez à gauche${suffix}`;
   if (lower.includes('right')) return `Tournez à droite${suffix}`;
-  if (lower.includes('straight')) return `Continuez tout droit${suffix}`;
+  if (lower.includes('new name') || lower.includes('continue') || lower.includes('straight')) {
+    return road && !/^(new name|continue|straight)\b/i.test(road)
+      ? `Continuez tout droit${suffix}`
+      : 'Continuez tout droit';
+  }
   if (lower.includes('merge') || lower.includes('fork')) return `Prenez la bifurcation${suffix}`;
+  if (lower.includes('ramp')) return `Prenez la voie d’accès${suffix}`;
+  if (lower.includes('end of road')) return `Au bout de la route, suivez l’itinéraire${suffix}`;
   return text;
 }
 
