@@ -110,10 +110,21 @@ function formatInstruction(raw?: string): string {
 export function NavigationScreen({ onBack }: NavigationScreenProps) {
   const { state, setCurrentScreen, updateRide, updateDriver } = useAppState();
 
-  const [phase, setPhase]                     = useState<Phase>('pickup');
+  const [phase, setPhase]                     = useState<Phase>(() => {
+    const current: any = state.currentRide;
+    if (!current) return 'pickup';
+    if (current.status === 'in_progress' || current.startedAt || current.billingStartTime) return 'in_progress';
+    if (current.status === 'arrived') return 'waiting';
+    return 'pickup';
+  });
   const [waitingTime, setWaitingTime]         = useState(0);
   const [freeWaitDisabled, setFreeWaitDisabled] = useState(false);
-  const [rideStartedAt, setRideStartedAt]     = useState<number | null>(null);
+  const [rideStartedAt, setRideStartedAt]     = useState<number | null>(() => {
+    const started: any = (state.currentRide as any)?.startedAt;
+    if (!started) return null;
+    const time = typeof started === 'number' ? started : new Date(started).getTime();
+    return Number.isFinite(time) ? time : null;
+  });
   const [elapsedTime, setElapsedTime]         = useState(0);
   const [currentCost, setCurrentCost]         = useState(0);
   const [showCompletionDialog, setShowCompletionDialog] = useState(false);
