@@ -88,6 +88,24 @@ function looksLikeGoogleMapsFailure(filename?: string, message?: string): boolea
   );
 }
 
+/**
+ * Accepte les différentes formes de coordonnées renvoyées par le backend
+ * (`lat/lng`, `coordinates.lat/lng`, `latitude/longitude`) et ignore les
+ * objets incomplets. Évite de passer `[undefined, undefined]` à Leaflet.
+ */
+function normalizeMapLocation(source?: any): Location | undefined {
+  if (!source) return undefined;
+  const lat = Number(source.lat ?? source.coordinates?.lat ?? source.latitude);
+  const lng = Number(source.lng ?? source.coordinates?.lng ?? source.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined;
+  if (lat === 0 && lng === 0) return undefined;
+  return {
+    lat,
+    lng,
+    address: source.address || source.name || source.coordinates?.address,
+  };
+}
+
 export function MapView(props: MapViewProps) {
   // ✅ Sans facturation Google, OpenStreetMap est le fournisseur par défaut.
   // `provider="google"` force Google (si le billing est actif) ; `provider="osm"`
@@ -174,29 +192,43 @@ export function MapView(props: MapViewProps) {
     setUseOpenStreetMap(true);
   };
 
+  // ─── Normalisation défensive des points ───────────────────
+  // Les courses réservées stockent `pickup = { coordinates: { lat, lng } }`.
+  // Sans cette conversion, Leaflet recevait `[undefined, undefined]`, la carte
+  // échouait puis l'écran d'erreur plantait sur `center.lat.toFixed()`.
+  const centerPoint = normalizeMapLocation(props.center);
+  const pickupPoint = normalizeMapLocation(props.pickup) || normalizeMapLocation(props.routeStart);
+  const destinationPoint = normalizeMapLocation(props.destination) || normalizeMapLocation(props.routeEnd);
+  const vehiclePoint = normalizeMapLocation(props.vehicleLocation);
+  const markerPoints = (props.markers || [])
+    .map(normalizeMapLocation)
+    .filter(Boolean) as Location[];
+  const normalizedDrivers = (props.drivers || [])
+    .map((d) => {
+      const location = normalizeMapLocation(d?.location);
+      return location ? { ...d, location } : null;
+    })
+    .filter(Boolean) as Driver[];
+
   // ─── Fallback OpenStreetMap ───────────────────────────────
   if (useOpenStreetMap) {
     // Chaque marqueur garde son RÔLE (avant : liste plate où tout, sauf le
     // premier point, devenait une voiture — et le départ, présent 3 fois,
     // apparaissait comme une voiture au lieu d'un passager).
-    const pickupPoint = props.pickup || props.routeStart;
-    const destinationPoint = props.destination || props.routeEnd;
     // Carte « ma position » (sans trajet) : on dessine l'utilisateur au centre.
-    const userPoint = props.showUserLocation && !pickupPoint ? props.center : undefined;
+    const userPoint = props.showUserLocation && !pickupPoint ? centerPoint : undefined;
     // Si l'écran gère lui-même le cadrage (suivi de course), le centre ne doit
     // pas bouger à chaque position GPS : on garde le point de départ comme ancre.
     const osmCenter = props.disableAutoCenter
-      ? (pickupPoint || props.center)
-      : (props.center || pickupPoint);
-    const osmDrivers = (props.drivers || [])
-      .filter(d => d?.location && Number.isFinite(d.location.lat) && Number.isFinite(d.location.lng))
-      .map(d => ({
-        id: d.id,
-        name: d.name,
-        lat: d.location.lat,
-        lng: d.location.lng,
-        available: d.available,
-      }));
+      ? (pickupPoint || centerPoint)
+      : (centerPoint || pickupPoint);
+    const osmDrivers = normalizedDrivers.map(d => ({
+      id: d.id,
+      name: d.name,
+      lat: d.location.lat,
+      lng: d.location.lng,
+      available: d.available,
+    }));
 
     return (
       <div className="relative w-full h-full">
@@ -210,10 +242,10 @@ export function MapView(props: MapViewProps) {
           center={osmCenter}
           pickup={pickupPoint}
           destination={destinationPoint}
-          vehicle={props.vehicleLocation}
+          vehicle={vehiclePoint}
           drivers={osmDrivers}
           routes={props.routes}
-          markers={props.markers}
+          markers={markerPoints}
           userMarker={userPoint}
           userRole={props.userRole}
           zoom={props.zoom}
@@ -228,6 +260,14 @@ export function MapView(props: MapViewProps) {
   return (
     <GoogleMapView
       {...props}
+      center={centerPoint}
+      pickup={pickupPoint}
+      destination={destinationPoint}
+      routeStart={pickupPoint}
+      routeEnd={destinationPoint}
+      vehicleLocation={vehiclePoint}
+      markers={markerPoints}
+      drivers={normalizedDrivers}
       // ✅ onError : quand GoogleMapView échoue, MapView bascule sur OSM
       onError={handleGoogleMapsError}
     />

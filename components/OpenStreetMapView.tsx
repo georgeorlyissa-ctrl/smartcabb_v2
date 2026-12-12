@@ -107,7 +107,12 @@ export function OpenStreetMapView({
         if (cancelled || !containerRef.current || mapRef.current) return;
         const Leaflet: any = L as any;
         if (!Leaflet) return;
-        const initialCenter = center || pickup || markers[0] || { lat: -4.3276, lng: 15.3136 };
+        // Ne jamais passer un objet incomplet à Leaflet : une réservation
+        // stocke `{ coordinates: { lat, lng } }` et l'ancien code transmettait
+        // l'objet brut, ce qui faisait échouer la carte puis le rendu d'erreur.
+        const initialCenter =
+          [center, pickup, vehicle, destination, ...markers].find(valid) ||
+          { lat: -4.3276, lng: 15.3136 };
         const map = Leaflet.map(containerRef.current, {
           zoomControl: false,
           attributionControl: false,
@@ -159,7 +164,7 @@ export function OpenStreetMapView({
   // Suivi du centre SANS recréer la carte (mises à jour GPS fréquentes)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || loadError || !center) return;
+    if (!map || loadError || !valid(center)) return;
     try {
       if (!document.contains(map.getContainer())) return;
       // La caméra suit le point courant au zoom demandé (15 navigation
@@ -383,7 +388,7 @@ export function OpenStreetMapView({
           <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center mx-auto mb-3 shadow-sm">🗺️</div>
           <p className="text-sm font-medium text-gray-700">Carte temporairement indisponible</p>
           <p className="text-xs text-gray-500 mt-1">Vérifiez votre connexion et réessayez</p>
-          {center && <p className="text-xs text-gray-400 mt-2">Départ : {center.lat.toFixed(4)}, {center.lng.toFixed(4)}</p>}
+          {valid(center) && <p className="text-xs text-gray-400 mt-2">Départ : {center.lat.toFixed(4)}, {center.lng.toFixed(4)}</p>}
         </div>
       </div>
     );

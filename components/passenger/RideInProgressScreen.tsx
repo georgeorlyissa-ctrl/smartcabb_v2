@@ -71,6 +71,15 @@ function getTimeOfDay(): 'jour' | 'nuit' {
   return (hour >= 6 && hour <= 20) ? 'jour' : 'nuit';
 }
 
+/** Coordonnées d'un point de course, quel que soit le format stocké. */
+function normalizeRidePoint(source?: any): { lat: number; lng: number; address?: string } | null {
+  if (!source) return null;
+  const lat = Number(source.lat ?? source.coordinates?.lat ?? source.latitude);
+  const lng = Number(source.lng ?? source.coordinates?.lng ?? source.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
+  return { lat, lng, address: source.address || source.name || source.coordinates?.address };
+}
+
 export function RideInProgressScreen() {
   const { state, setCurrentScreen, updateRide } = useAppState();
   const { t } = useTranslation();
@@ -131,9 +140,9 @@ export function RideInProgressScreen() {
   //   - conducteur en route → itinéraire vers le point de prise en charge ;
   //   - course commencée   → itinéraire vers la destination.
   const inTrip = currentRide?.status === 'in_progress' || billingActive;
-  const routeTarget = inTrip
-    ? (currentRide?.destination?.lat && currentRide?.destination?.lng ? currentRide.destination : null)
-    : (currentRide?.pickup?.lat && currentRide?.pickup?.lng ? currentRide.pickup : null);
+  const pickupPoint = normalizeRidePoint(currentRide?.pickup);
+  const destinationPoint = normalizeRidePoint(currentRide?.destination);
+  const routeTarget = inTrip ? destinationPoint : pickupPoint;
   const {
     routes: routeOptions,
     selectedId: selectedRouteId,
@@ -435,26 +444,16 @@ export function RideInProgressScreen() {
           // elle s'affichait noire sur iPhone tant que Google Maps n'est pas activé.
           provider="osm"
           routes={mapRoutes}
-          center={driverLocation || (currentRide.pickup?.lat && currentRide.pickup?.lng
-            ? { lat: currentRide.pickup.lat, lng: currentRide.pickup.lng }
-            : undefined)}
+          center={driverLocation || pickupPoint || undefined}
           vehicleLocation={driverLocation || undefined}
           zoom={14}
           className="w-full h-full"
           showUserLocation={false}
           enableGeolocation={false}
-          showRoute={!!(currentRide.pickup?.lat && currentRide.destination?.lat && currentRide.destination?.lng)}
+          showRoute={!!(pickupPoint && destinationPoint)}
           // ✅ FIX COÛT — routeStart = départ FIXE (pickup), pas driverLocation qui change toutes les 2s
-          routeStart={{
-            lat: currentRide.pickup.lat,
-            lng: currentRide.pickup.lng,
-            address: currentRide.pickup.address
-          }}
-          routeEnd={currentRide.destination?.lat && currentRide.destination?.lng ? {
-            lat: currentRide.destination.lat,
-            lng: currentRide.destination.lng,
-            address: currentRide.destination.address
-          } : undefined}
+          routeStart={pickupPoint ? { ...pickupPoint, address: pickupPoint.address || currentRide.pickup.address } : undefined}
+          routeEnd={destinationPoint ? { ...destinationPoint, address: destinationPoint.address || currentRide.destination.address } : undefined}
           enableZoomControls={true}
         />
       </div>
