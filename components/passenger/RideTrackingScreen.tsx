@@ -102,10 +102,12 @@ export function RideTrackingScreen() {
 
         if (response.ok) {
           const data = await response.json();
-          if (data.location) {
+          const lat = Number(data?.location?.lat);
+          const lng = Number(data?.location?.lng);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
             setDriverLocation({
-              lat: data.location.lat,
-              lng: data.location.lng,
+              lat,
+              lng,
               address: data.location.address
             });
           }

@@ -183,11 +183,10 @@ export function RideInProgressScreen() {
         }
 
         // ✅ SUIVI TEMPS RÉEL — position réelle du chauffeur (via GET /rides/:id enrichi)
-        if (updatedRide?.driverLocation?.lat && updatedRide?.driverLocation?.lng) {
-          setDriverLocation({
-            lat: updatedRide.driverLocation.lat,
-            lng: updatedRide.driverLocation.lng,
-          });
+        const realLat = Number(updatedRide?.driverLocation?.lat);
+        const realLng = Number(updatedRide?.driverLocation?.lng);
+        if (Number.isFinite(realLat) && Number.isFinite(realLng)) {
+          setDriverLocation({ lat: realLat, lng: realLng });
         }
 
         if (updatedRide?.billingElapsedTime !== undefined && updatedRide.billingElapsedTime > 0) {

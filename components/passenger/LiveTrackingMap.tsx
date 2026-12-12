@@ -48,11 +48,10 @@ export function LiveTrackingMap({ driverId, pickup, destination, driverName }: L
 
         if (response.ok) {
           const data = await response.json();
-          if (data.location) {
-            setDriverLocation({
-              lat: data.location.lat,
-              lng: data.location.lng
-            });
+          const lat = Number(data?.location?.lat);
+          const lng = Number(data?.location?.lng);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            setDriverLocation({ lat, lng });
           }
         }
       } catch (err) {

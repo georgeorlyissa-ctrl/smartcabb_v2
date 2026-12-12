@@ -91,11 +91,10 @@ export function LiveRideTracking({
 
         if (response.ok) {
           const data = await response.json();
-          if (data.location) {
-            setVehicleLocation({
-              lat: data.location.lat,
-              lng: data.location.lng
-            });
+          const lat = Number(data?.location?.lat);
+          const lng = Number(data?.location?.lng);
+          if (Number.isFinite(lat) && Number.isFinite(lng)) {
+            setVehicleLocation({ lat, lng });
           }
         }
       } catch (err) {
