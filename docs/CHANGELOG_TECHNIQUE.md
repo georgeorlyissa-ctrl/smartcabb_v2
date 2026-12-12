@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-12 (83) — Cartes des réservations, guidage chauffeur, position réelle et masquage de « Commander »
 
-- **Commits** : `21bf75b`, `c25f88c`, `43d14a2` (branche `main`, poussés sur `origin`)
+- **Commits** : `21bf75b`, `c25f88c`, `43d14a2`, `9afaf84` (branche `main`, poussés sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : fix / UX (carte, navigation, position, conversion)
 - **Objectif** : la carte d'une course réservée ne s'affichait pas côté chauffeur ; le passager pouvait voir le véhicule à une mauvaise position ; et le bouton « Commander une course » devait disparaître partout tant que la commande immédiate est suspendue.
@@ -69,7 +69,7 @@ Assez de détail pour comprendre le code sans le relire.>
 - **Carte chauffeur vide** : les courses issues d'une réservation stockent `pickup = { coordinates: { lat, lng } }`. L'ancien écran testait `ride.pickup.lat`, obtenait `undefined` et affichait « Carte indisponible ». `normalizePoint()` accepte désormais `lat/lng`, `coordinates.lat/lng` et `latitude/longitude`.
 - **Guidage** : l'écran calcule l'itinéraire vers le passager (phase `pickup`) puis vers la destination (phase `in_progress`) via `getDirections` (Google si actif, sinon OSRM). Les étapes OSRM contiennent maintenant `startLocation`/`endLocation` (coordonnées de manœuvre) et la durée est recalculée avec le profil de trafic Kinshasa (`calculateDuration`) quand le fournisseur n'a pas de trafic temps réel.
 - **Prochaine manœuvre** : sélection du point de manœuvre le plus proche devant le chauffeur (les étapes déjà dépassées sont écartées), avec flèche ⬅️/➡️/⬆️, distance restante et minutes restantes. L'itinéraire est recalculé au premier point GPS puis environ tous les 1 km, pas toutes les 5 s. Les types OSRM (`turn`, `new name`, `roundabout`, `uturn`, `ramp`…) sont traduits en français.
-- **Position réelle** : le marqueur véhicule utilise les points GPS envoyés par `PreciseGPSTracker` (throttle 5 s). `ActiveRideNavigationScreen` envoyait `{ location: {lat,lng} }` alors que le backend attendait `lat`/`lng` : la position n'était donc jamais mise à jour. Les deux formats sont acceptés. La phase (`pickup`/`waiting`/`in_progress`) et le chrono sont restaurés à la réouverture de l'écran pour une course déjà démarrée.
+- **Position réelle** : le marqueur véhicule utilise les points GPS envoyés par `PreciseGPSTracker` (throttle 5 s). `ActiveRideNavigationScreen` envoyait `{ location: {lat,lng} }` alors que le backend attendait `lat`/`lng` : la position n'était donc jamais mise à jour. Les deux formats sont acceptés. La phase (`pickup`/`waiting`/`in_progress`) et le chrono sont restaurés à la réouverture de l'écran pour une course déjà démarrée. Les coordonnées reçues sont converties en nombres et validées (`Number.isFinite`) avant d'être passées à Leaflet, pour éviter un marqueur absent si le backend renvoie des chaînes.
 - **Compatibilité** : les anciennes versions de l'app passager interrogeaient `GET /drivers/<id>/location` (404). Un alias renvoie maintenant la même position que `GET /drivers/location/<id>`.
 - **Masquage** : `useRideOrderingStatus()` (défaut fermé) conditionne tous les CTA de commande immédiate. Dès que l'admin réactive `rideOrderingEnabled`, les boutons réapparaissent sans redéploiement.
 
