@@ -77,7 +77,7 @@ Assez de détail pour comprendre le code sans le relire.>
 - [x] `npm ls firebase @capacitor/cli @grpc/grpc-js tar websocket-driver minimatch cross-spawn --omit=dev` → versions corrigées
 - [x] `npx cap --version` → `8.7.1`
 - [x] `npm run build` — OK
-- [ ] CI GitHub Actions verte après push
+- [x] CI GitHub Actions verte après push (run `48918901908`, commit `f0a2592`)
 
 ---
 
