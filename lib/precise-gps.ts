@@ -75,8 +75,17 @@ class SimpleKalmanFilter {
       return measurement;
     }
 
-    // Prédiction (on suppose que l'utilisateur ne bouge pas)
-    const predictedVariance = this.state.variance + this.state.processNoise;
+    // Prédiction : le véhicule peut se déplacer. Plus l'écart avec la mesure
+    // est grand, plus la variance augmente, ce qui permet au filtre de suivre
+    // la voiture au lieu de rester figé sur la première position.
+    const movedMeters = calculateDistance(
+      this.state.lat,
+      this.state.lng,
+      measurement.lat,
+      measurement.lng,
+    );
+    const predictedVariance =
+      this.state.variance + this.state.processNoise + movedMeters * movedMeters;
     
     // Mise à jour avec la nouvelle mesure
     const measurementVariance = measurement.accuracy * measurement.accuracy;
@@ -175,7 +184,10 @@ export class PreciseGPSTracker {
     this.onAccuracyReached = options?.onAccuracyReached;
     this.onError = options?.onError;
 
-    const lockOnAccuracy = options?.lockOnAccuracy || 20;
+    // Le verrouillage auto est désactivé par défaut : un suivi de course doit
+    // continuer à recevoir les positions. Il reste disponible en passant
+    // explicitement `lockOnAccuracy` (sélection manuelle d'un point fixe).
+    const lockOnAccuracy = options?.lockOnAccuracy ?? 0;
     const isNative = await detectNative();
 
     if (!isNative && !navigator.geolocation) {
