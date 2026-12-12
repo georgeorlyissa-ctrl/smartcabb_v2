@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-12 (83) — Cartes des réservations, guidage chauffeur, position réelle et masquage de « Commander »
 
-- **Commits** : `21bf75b`, `c25f88c`, `43d14a2`, `9afaf84` (branche `main`, poussés sur `origin`)
+- **Commits** : `21bf75b`, `c25f88c`, `43d14a2`, `9afaf84`, `92da4ef` (branche `main`, poussés sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : fix / UX (carte, navigation, position, conversion)
 - **Objectif** : la carte d'une course réservée ne s'affichait pas côté chauffeur ; le passager pouvait voir le véhicule à une mauvaise position ; et le bouton « Commander une course » devait disparaître partout tant que la commande immédiate est suspendue.
@@ -53,7 +53,7 @@ Assez de détail pour comprendre le code sans le relire.>
 | Fichier | Nature du changement |
 |---|---|
 | `components/driver/NavigationScreen.tsx` | Normalisation `pickup`/`destination` (`coordinates`), itinéraire OSRM/Google, ETA trafic Kinshasa, instructions gauche/droite, marqueur véhicule temps réel, remplacement du message « Carte indisponible » |
-| `components/OpenStreetMapView.tsx` | Véhicule au-dessus du bonhomme ; plus de `fitBounds` à chaque point GPS pendant la navigation conducteur (zoom stable) |
+| `components/OpenStreetMapView.tsx` | Véhicule au-dessus du bonhomme ; caméra qui suit le véhicule au zoom demandé, sans `fitBounds` à chaque point GPS |
 | `components/passenger/RideInProgressScreen.tsx` | Plus de fausse voiture au point de prise en charge : coordonnées réelles uniquement, message d'attente, carte qui suit le chauffeur |
 | `components/passenger/RideTrackingScreen.tsx` | Correction de l'URL de position : `/drivers/location/:id` |
 | `components/passenger/RideScreen.tsx` | Même correction d'URL |
