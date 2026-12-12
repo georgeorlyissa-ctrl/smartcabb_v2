@@ -162,7 +162,11 @@ export function OpenStreetMapView({
     if (!map || loadError || !center) return;
     try {
       if (!document.contains(map.getContainer())) return;
-      map.setView([center.lat, center.lng], map.getZoom(), { animate: false });
+      // La caméra suit le point courant au zoom demandé (15 navigation
+      // conducteur, 14 suivi passager). Sans cela, un fitBounds initial
+      // laisserait la carte zoomée trop loin pendant toute la course.
+      const targetZoom = Number.isFinite(zoom) ? zoom : map.getZoom();
+      map.setView([center.lat, center.lng], targetZoom, { animate: false });
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [center?.lat, center?.lng]);
@@ -287,12 +291,9 @@ export function OpenStreetMapView({
       nearbyDrivers.map((d) => d.id).sort().join(','),
     ].join('|');
 
-    // Navigation conducteur : la caméra suit la voiture (center/zoom) ; un
-    // fitBounds à chaque point GPS ferait sauter le zoom en pleine course.
-    const hasActiveRoute = (routes || []).some(
-      (r) => r?.active && Array.isArray(r.path) && r.path.length > 1,
-    );
-    const followVehicle = userRole === 'driver' && valid(vehicle) && hasActiveRoute;
+    // Suivi d'un véhicule : la caméra le suit au zoom demandé ; un fitBounds
+    // à chaque point GPS ferait sauter le zoom en pleine course.
+    const followVehicle = valid(vehicle);
 
     if (!followVehicle && points.length > 1 && signature !== fitSignatureRef.current) {
       fitSignatureRef.current = signature;
