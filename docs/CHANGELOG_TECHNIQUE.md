@@ -42,6 +42,50 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (86) — Passager : écran « Page indisponible » (`toFixed`) corrigé
+
+- **Commit** : `b2567dd` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix (carte passager / réservation)
+- **Objectif** : supprimer le crash bloquant `Cannot read properties of undefined (reading 'toFixed')` qui affichait « Page indisponible » côté passager, notamment pendant une course réservée.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `components/MapView.tsx` | Normalisation défensive de `center`, `pickup`, `destination`, `routeStart/End`, `vehicleLocation`, marqueurs et conducteurs (`lat/lng`, `coordinates.lat/lng`, `latitude/longitude`) |
+| `components/OpenStreetMapView.tsx` | Centre initial choisi parmi les points valides ; l'écran de secours n'affiche les coordonnées que si elles sont valides |
+| `components/passenger/RideInProgressScreen.tsx` | Coordonnées de trajet normalisées pour l'itinéraire, le cadrage et les marqueurs |
+
+### Description technique
+- **Séquence du crash** : une course réservée stocke `pickup = { name, address, coordinates: { lat, lng } }`. `RideTrackingScreen` transmettait cet objet brut à `MapView` → `OpenStreetMapView`.
+  - Leaflet recevait `[undefined, undefined]` et échouait ;
+  - le composant passait en mode `loadError` ;
+  - son écran de secours exécutait `center.lat.toFixed(4)` sans vérifier `center.lat`, provoquant exactement `Cannot read properties of undefined (reading 'toFixed')` ;
+  - l'`ErrorBoundary` remplaçait alors toute la page par « Page indisponible ».
+- **Correctifs** :
+  - `MapView` convertit désormais tous les points en `{ lat, lng }` valides avant de les transmettre à Leaflet ou Google Maps, et ignore les objets incomplets ;
+  - `OpenStreetMapView` choisit le premier centre valide (`center`, `pickup`, `vehicle`, `destination`, marqueurs) et retombe sur Kinshasa sinon ;
+  - l'écran d'erreur de la carte ne formate plus des coordonnées absentes ;
+  - `RideInProgressScreen` calcule l'itinéraire et le cadrage avec les mêmes coordonnées normalisées, y compris pour les réservations.
+- **Effet secondaire positif** : les trajets réservés affichent à nouveau le tracé passager, même quand le backend renvoie `coordinates`.
+
+### Impact produit
+- Plus d'écran bloquant « Page indisponible » à l'ouverture du suivi de course.
+- La carte retombe proprement sur Kinshasa si un point manque, au lieu de crasher.
+- Les marqueurs véhicule/départ/destination restent visibles avec les coordonnées exactes.
+
+### Risques & rollback
+- **Risque** : très faible. Les points valides passent par le même chemin qu'avant ; seuls les objets incomplets sont ignorés.
+- **Rollback** : `git revert b2567dd` puis redéploiement Vercel.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [x] `npx tsc --noEmit` — pas de nouvelle erreur sur `MapView.tsx`, `OpenStreetMapView.tsx` ni `RideInProgressScreen.tsx`
+- [ ] Test sur l'APK avec une réservation réelle : ouverture du suivi passager, carte, marqueur véhicule
+- [ ] Vérification que « Réessayer » ne réaffiche plus l'écran d'erreur
+
+---
+
 ## 2026-12-12 (85) — Dépendances : zéro vulnérabilité en production
 
 - **Commit** : `a624940` (branche `main`, poussé sur `origin`)
