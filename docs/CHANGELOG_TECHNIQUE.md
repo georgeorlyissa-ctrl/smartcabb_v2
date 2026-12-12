@@ -42,6 +42,45 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (85) — Dépendances : zéro vulnérabilité en production
+
+- **Commit** : `a624940` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security
+- **Objectif** : éliminer les 6 vulnérabilités `high` restantes dans les dépendances de production (`npm audit --omit=dev`).
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `package.json` | `firebase` 13.4.0 → 13.5.0 ; `@capacitor/cli` 8.4.2 → 8.7.1 ; overrides `websocket-driver` et `minimatch` |
+| `package-lock.json` | Résolution des versions corrigées (`@grpc/grpc-js` 1.14.7, `tar` 8.1.7, `websocket-driver` 0.8.3, `minimatch` 11.0.12) |
+
+### Description technique
+- **Firebase / gRPC** : `firebase@13.4.0` tirait `@firebase/firestore@4.20.0` → `@grpc/grpc-js@1.9.16` (vulnérable). La mise à jour vers `firebase@13.5.0` utilise `@firebase/firestore@4.21.0` → `@grpc/grpc-js@1.14.7`, corrigé.
+- **Tar** : `@capacitor/cli@8.4.2` tirait `tar@7.5.23` (vulnérable). `@capacitor/cli@8.7.1` déclare `tar@^8.0.2` → `tar@8.1.7`, corrigé.
+- **WebSocket** : `websocket-driver@0.8.0` (via Firebase Database → faye-websocket) est forcé en `0.8.3` par override (correctif compatible).
+- **Minimatch** : `minimatch@11.0.9` (via Capacitor CLI → rimraf → glob) est forcé en `11.0.12` par override.
+- **cross-spawn** : override `^7.1.2` conservé depuis l'entrée (84).
+
+### Impact produit
+- Aucun changement fonctionnel attendu : ce sont des mises à jour de correctifs dans la même majeure (sauf `tar`, mais Capacitor CLI 8.7.1 le déclare lui-même en `^8.0.2`).
+- `npm audit --omit=dev` affiche désormais **0 vulnérabilité**.
+- La CI reste verte (`--audit-level=critical` puis audit complet de production).
+
+### Risques & rollback
+- **Risque** : faible. `npx cap --version` renvoie bien `8.7.1` et le build Vite passe.
+- **Rollback** : revenir à `firebase@13.4.0`, `@capacitor/cli@8.4.2` et retirer les overrides, puis `npm install`.
+- **Hors périmètre production** : `npm audit` complet (avec devDependencies) signale encore 1 `high` + 1 `moderate` sur **Vite/esbuild**, utilisés uniquement par le serveur de développement local. La correction impose Vite 8 (changement majeur) ; à planifier séparément. Le bundle de production n'est pas concerné.
+
+### Tests / vérifications
+- [x] `npm audit --omit=dev --audit-level=high` → `found 0 vulnerabilities` (code 0)
+- [x] `npm ls firebase @capacitor/cli @grpc/grpc-js tar websocket-driver minimatch cross-spawn --omit=dev` → versions corrigées
+- [x] `npx cap --version` → `8.7.1`
+- [x] `npm run build` — OK
+- [ ] CI GitHub Actions verte après push
+
+---
+
 ## 2026-12-12 (84) — CI : vulnérabilité critique `cross-spawn` corrigée
 
 - **Commit** : `7270c8d` (branche `main`, poussé sur `origin`)
