@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-12 (83) — Cartes des réservations, guidage chauffeur, position réelle et masquage de « Commander »
 
-- **Commits** : `21bf75b`, `c25f88c`, `43d14a2`, `9afaf84`, `92da4ef`, `79d50ed`, `5db3b79` (branche `main`, poussés sur `origin`)
+- **Commits** : `21bf75b`, `c25f88c`, `43d14a2`, `9afaf84`, `92da4ef`, `79d50ed`, `5db3b79`, `dae336e` (branche `main`, poussés sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : fix / UX (carte, navigation, position, conversion)
 - **Objectif** : la carte d'une course réservée ne s'affichait pas côté chauffeur ; le passager pouvait voir le véhicule à une mauvaise position ; et le bouton « Commander une course » devait disparaître partout tant que la commande immédiate est suspendue.
@@ -63,6 +63,7 @@ Assez de détail pour comprendre le code sans le relire.>
 | `lib/osm-geocoding.ts` | Étapes OSRM avec coordonnées de manœuvre (`endLocation`) pour le guidage |
 | `supabase/functions/make-server-2eb02e52/google-maps-api.ts` | Même enrichissement des étapes OSRM côté backend |
 | `pages/LandingPage.tsx`, `pages/ServicesPage.tsx`, `pages/BookDriverPage.tsx` | Boutons « Commander » masqués tant que `rideOrderingEnabled` est faux ; CTA de remplacement vers la réservation |
+| `hooks/useAdminConfig.ts` | Fail-closed : le cache local ne peut plus réafficher « Commander » avant la réponse du serveur |
 | `components/ChatWidget.tsx` | Réponse FAQ orientée réservation |
 | `vite.config.ts` | Lien `<noscript>` remplacé par « Réserver un chauffeur » |
 
@@ -74,7 +75,7 @@ Assez de détail pour comprendre le code sans le relire.>
 - **GPS figé (cause racine)** : `PreciseGPSTracker` verrouillait la position dès qu'une précision ≤ 10 m était atteinte (`lockOnAccuracy` par défaut 20), puis **arrêtait le `watchPosition`**. De plus, son filtre de Kalman supposait un utilisateur immobile (`processNoise = 0,001`), donc la position filtrée restait proche du point initial. Résultat : la voiture restait affichée à l'ancien endroit. Le verrouillage est désormais désactivé par défaut et la variance de prédiction augmente avec la distance parcourue ; le filtre suit donc la voiture.
 - **Écran de course en cours (`ActiveRideNavigationScreen`)** : son effet GPS testait `state.userId`, propriété inexistante dans `AppState` (`currentUser`/`currentDriver`). L'effet ne s'exécutait donc jamais. Il utilise maintenant `state.currentDriver.id`, envoie `lat`/`lng` et garde un seul `watchPosition` actif via une `ref` (l'ancien state `isUpdatingLocation` recréait le watch à chaque position).
 - **Compatibilité** : les anciennes versions de l'app passager interrogeaient `GET /drivers/<id>/location` (404). Un alias renvoie maintenant la même position que `GET /drivers/location/<id>`.
-- **Masquage** : `useRideOrderingStatus()` (défaut fermé) conditionne tous les CTA de commande immédiate. Dès que l'admin réactive `rideOrderingEnabled`, les boutons réapparaissent sans redéploiement.
+- **Masquage** : `useRideOrderingStatus()` (défaut fermé) conditionne tous les CTA de commande immédiate. Dès que l'admin réactive `rideOrderingEnabled`, les boutons réapparaissent sans redéploiement. Le cache local force `rideOrderingEnabled: false` jusqu'à la réponse `/config/get` : un visiteur avec un ancien cache ne voit donc jamais brièvement « Commander ».
 
 ### Impact produit / comportement visible
 - Le chauffeur voit la carte, le tracé, la direction à prendre et le temps restant, avec sa voiture à sa position GPS exacte.
