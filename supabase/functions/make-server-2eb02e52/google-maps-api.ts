@@ -217,7 +217,11 @@ async function osmSearch(
   }
 
   let nominatim: OsmPlace[] = [];
-  if (photon.length < 8) {
+  // Photon peut renvoyer beaucoup de résultats approximatifs (rues voisines)
+  // tout en ratant l'adresse exacte. Pour une requête qui ressemble à une
+  // adresse, on interroge aussi Nominatim, plus exhaustif.
+  const looksLikeAddress = /\b(rue|avenue|av\.?|boulevard|bd\.?|route|place|quartier|commune|num[eé]ro|n[°o]|#|\d)/i.test(q);
+  if (photon.length < 8 || looksLikeAddress) {
     try {
       nominatim = await nominatimSearch(q, lat, lng, 20);
     } catch (error) {

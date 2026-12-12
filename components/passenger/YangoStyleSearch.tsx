@@ -42,6 +42,8 @@ export interface YangoStyleSearchProps {
   value?: string;
   onChange?: (value: string) => void;
   onManualSubmit?: (value: string) => void;
+  /** Adresse introuvable : laisser l'utilisateur choisir le point sur la carte. */
+  onPickOnMap?: () => void;
 }
 
 // ─── Dictionnaire géographique de Kinshasa ────────────────────────────────────
@@ -289,6 +291,7 @@ export function YangoStyleSearch({
   value: controlledValue,
   onChange: onControlledChange,
   onManualSubmit,
+  onPickOnMap,
 }: YangoStyleSearchProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
@@ -354,10 +357,13 @@ export function YangoStyleSearch({
               score: 100,
             }));
 
-            // Merge : Google en premier (résultats réels), puis locaux non dupliqués
-            const seenNames = new Set(googleResults.map(r => normalize(r.name)));
+            // Merge : Google/OSM en premier, puis locaux non dupliqués.
+            // La clé inclut la position pour ne pas masquer deux rues homonymes.
+            const seenKeys = new Set(
+              googleResults.map(r => `${normalize(r.name)}|${r.coordinates?.lat?.toFixed(4) || ''}|${r.coordinates?.lng?.toFixed(4) || ''}`)
+            );
             const localComplement = pivotResults
-              .filter(r => !seenNames.has(normalize(r.name)))
+              .filter(r => !seenKeys.has(`${normalize(r.name)}|${r.coordinates?.lat?.toFixed(4) || ''}|${r.coordinates?.lng?.toFixed(4) || ''}`))
               .slice(0, 8);
 
             setResults([...googleResults, ...localComplement]);
@@ -394,8 +400,12 @@ export function YangoStyleSearch({
               score: 100,
             }));
 
-            const seenNames = new Set(googleResults.map(r => normalize(r.name)));
-            const localComp = local.filter(r => !seenNames.has(normalize(r.name))).slice(0, 5);
+            const seenKeys = new Set(
+              googleResults.map(r => `${normalize(r.name)}|${r.coordinates?.lat?.toFixed(4) || ''}|${r.coordinates?.lng?.toFixed(4) || ''}`)
+            );
+            const localComp = local
+              .filter(r => !seenKeys.has(`${normalize(r.name)}|${r.coordinates?.lat?.toFixed(4) || ''}|${r.coordinates?.lng?.toFixed(4) || ''}`))
+              .slice(0, 5);
             setResults([...googleResults, ...localComp]);
           } else if (local.length === 0) {
             setResults([]);
@@ -595,12 +605,25 @@ export function YangoStyleSearch({
           ))}
 
           {/* Footer */}
-          <div className="px-4 py-2 bg-gray-50/60 border-t border-gray-100 flex items-center justify-between">
+          <div className="px-4 py-2 bg-gray-50/60 border-t border-gray-100 flex items-center justify-between gap-2">
             <span className="text-[10px] text-gray-400">{results.length} résultat{results.length > 1 ? 's' : ''}</span>
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] text-gray-400">Powered by</span>
-              <span className="text-[10px] font-semibold text-gray-500">Google Maps & OpenStreetMap</span>
-            </div>
+            {onPickOnMap ? (
+              <button
+                onMouseDown={e => {
+                  e.preventDefault();
+                  setShowSuggestions(false);
+                  onPickOnMap();
+                }}
+                className="text-[10px] font-semibold text-cyan-700 hover:text-cyan-900 underline underline-offset-2"
+              >
+                📍 Choisir sur la carte
+              </button>
+            ) : (
+              <div className="flex items-center gap-1">
+                <span className="text-[10px] text-gray-400">Powered by</span>
+                <span className="text-[10px] font-semibold text-gray-500">Google Maps & OpenStreetMap</span>
+              </div>
+            )}
           </div>
         </motion.div>
       )}
@@ -633,6 +656,19 @@ export function YangoStyleSearch({
               </button>
             ))}
           </div>
+          {onPickOnMap && (
+            <button
+              onMouseDown={e => {
+                e.preventDefault();
+                setShowSuggestions(false);
+                onPickOnMap();
+              }}
+              className="mt-3 inline-flex items-center gap-2 rounded-xl bg-cyan-600 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-700 transition-colors"
+            >
+              <Navigation className="w-4 h-4" />
+              Choisir ce point sur la carte
+            </button>
+          )}
         </motion.div>
       )}
     </div>

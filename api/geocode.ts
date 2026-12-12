@@ -222,7 +222,10 @@ export default async function handler(req: any, res: any) {
   try {
     photon = await photonSearch(query, lat, lng);
   } catch { /* ignore */ }
-  if (photon.length < 8) {
+  // Photon peut renvoyer 20 rues voisines sans l'adresse exacte.
+  // Pour une requête qui ressemble à une adresse, Nominatim est aussi interrogé.
+  const looksLikeAddress = /\b(rue|avenue|av\.?|boulevard|bd\.?|route|place|quartier|commune|num[eé]ro|n[°o]|#|\d)/i.test(query);
+  if (photon.length < 8 || looksLikeAddress) {
     try {
       nominatim = await nominatimSearch(query, lat, lng);
     } catch { /* ignore */ }

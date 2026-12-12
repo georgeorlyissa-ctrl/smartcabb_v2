@@ -65,6 +65,7 @@ export function MapScreen() {
   const [loadingLocation, setLoadingLocation] = useState(true);
   const [loadingAddress, setLoadingAddress] = useState(false);
   const [isSelectingOnMap, setIsSelectingOnMap] = useState(false);
+  const [isSelectingDestination, setIsSelectingDestination] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showFavoritesModal, setShowFavoritesModal] = useState(false);
 
@@ -187,16 +188,33 @@ export function MapScreen() {
     try {
       const address = await reverseGeocode(lat, lng);
       const location = { lat, lng, address };
+
+      // Mode « adresse introuvable » : le point choisi devient la destination.
+      if (isSelectingDestination && updateDestination) {
+        updateDestination(location);
+        setIsSelectingDestination(false);
+        setIsSelectingOnMap(false);
+        setCurrentScreen('estimate');
+        return;
+      }
+
       setPickupLocation(location);
       if (updatePickup) updatePickup(location);
     } catch {
-      const location = { lat, lng, address: 'Position sélectionnée' };
+      const location = { lat, lng, address: 'Point sélectionné sur la carte' };
+      if (isSelectingDestination && updateDestination) {
+        updateDestination(location);
+        setIsSelectingDestination(false);
+        setIsSelectingOnMap(false);
+        setCurrentScreen('estimate');
+        return;
+      }
       setPickupLocation(location);
       if (updatePickup) updatePickup(location);
     } finally {
       setLoadingAddress(false);
     }
-  }, [updatePickup]);
+  }, [updatePickup, updateDestination, isSelectingDestination, setCurrentScreen]);
 
   const handleSearchSelect = (result: any) => {
     if (result.coordinates && updateDestination) {
@@ -275,6 +293,7 @@ export function MapScreen() {
                 onClick={() => {
                   const next = !isSelectingOnMap;
                   setIsSelectingOnMap(next);
+                  setIsSelectingDestination(false);
                   if (next) toast.info('📍 Mode sélection activé', { description: 'Touchez la carte pour choisir votre position' });
                 }}
                 className={`p-2 rounded-lg transition-colors flex-shrink-0 ${isSelectingOnMap ? 'bg-cyan-600 text-white' : 'bg-white text-gray-600 hover:bg-gray-100'}`}
@@ -305,7 +324,11 @@ export function MapScreen() {
         {isSelectingOnMap && (
           <div className="absolute top-48 left-1/2 -translate-x-1/2 bg-cyan-600 text-white px-6 py-3 rounded-full shadow-2xl text-sm font-semibold z-[900] flex items-center gap-2">
             <MapPin className="w-4 h-4" />
-            <span>Touchez la carte pour sélectionner</span>
+            <span>
+              {isSelectingDestination
+                ? 'Touchez la carte pour choisir la destination'
+                : 'Touchez la carte pour sélectionner'}
+            </span>
           </div>
         )}
       </div>
@@ -330,7 +353,10 @@ export function MapScreen() {
               {pickupLocation?.address || 'Ma position actuelle'}
             </p>
             <button
-              onClick={() => setIsSelectingOnMap(true)}
+              onClick={() => {
+                setIsSelectingDestination(false);
+                setIsSelectingOnMap(true);
+              }}
               className="text-[10px] text-cyan-600 font-semibold flex-shrink-0 bg-cyan-50 px-2 py-0.5 rounded-full"
             >
               {t('edit') || 'Modifier'}
@@ -345,6 +371,13 @@ export function MapScreen() {
             currentLocation={currentLocation}
             value={searchQuery}
             onChange={setSearchQuery}
+            onPickOnMap={() => {
+              setIsSelectingDestination(true);
+              setIsSelectingOnMap(true);
+              toast.info('📍 Adresse introuvable', {
+                description: 'Touchez la carte pour placer précisément votre destination',
+              });
+            }}
           />
 
           {/* Réservation mise en avant : Familiale & Business */}

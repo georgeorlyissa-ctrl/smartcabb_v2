@@ -166,8 +166,12 @@ function dedupe(results: OsmPlace[]): OsmPlace[] {
   const seen = new Set<string>();
   const out: OsmPlace[] = [];
   for (const result of results) {
-    const key = normalize(result.name) || result.id;
-    if (!key || seen.has(key)) continue;
+    const name = normalize(result.name);
+    if (!name) continue;
+    // Deux rues différentes peuvent porter le même nom : on conserve la
+    // position dans la clé pour ne pas masquer une adresse valide.
+    const key = `${name}|${result.coordinates.lat.toFixed(4)}|${result.coordinates.lng.toFixed(4)}`;
+    if (seen.has(key)) continue;
     seen.add(key);
     out.push(result);
   }
@@ -206,9 +210,14 @@ export async function searchOSM(
   if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.results;
 
   // 1) Proxy Vercel (fiable : même origine, réseau Vercel)
-  const proxied = await proxySearch(q, lat, lng);
+  let proxied = await proxySearch(q, lat, lng);
+  // Adresse locale sans mention de ville : une deuxième requête avec
+  // « Kinshasa » aide Photon/Nominatim à trouver les rues/quartiers.
+  if (proxied.length === 0 && !/kinshasa/i.test(q)) {
+    proxied = await proxySearch(`${q} Kinshasa`, lat, lng);
+  }
   if (proxied.length > 0) {
-    const scoped = proxied.slice(0, 25);
+    const scoped = dedupe(proxied).slice(0, 25);
     cache.set(key, { at: Date.now(), results: scoped });
     return scoped;
   }
