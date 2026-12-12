@@ -85,14 +85,15 @@ Assez de détail pour comprendre le code sans le relire.>
 ### Risques & rollback
 - **Risque** : OSRM public peut être lent ou indisponible ; la carte reste affichée avec le trajet direct et les marqueurs, sans instructions.
 - **Risque** : le calcul d'ETA utilise la distance à vol d'oiseau × 1,35 ; il peut varier de quelques minutes selon les détours réels.
-- **Rollback** : `git revert 21bf75b` puis redéploiement Vercel + Edge Function. Le flag `rideOrderingEnabled` reste indépendant.
+- **Rollback** : `git revert` des commits listés ci-dessus (du plus récent au plus ancien), puis redéploiement Vercel + Edge Function. Le flag `rideOrderingEnabled` reste indépendant.
 
 ### Tests / vérifications
 - [x] `npm run build` — OK (Vite)
 - [x] `npx tsc --noEmit` — pas de nouvelle erreur sur les fichiers modifiés (erreurs historiques `Ride`/Deno inchangées)
-- [x] Edge Function redéployée avec l'alias de position
-- [ ] Test sur une réservation réelle : carte chauffeur, flèches, ETA, marqueur passager
-- [ ] Vérification visuelle post-déploiement : CTA « Commander » absents de l'accueil, des services et de la page réservation
+- [x] Edge Function redéployée ; routes de position vérifiées (401 sans session, alias présent)
+- [x] `/google-maps/directions` testé en production : 6 étapes OSRM avec `endLocation`, instructions `turn left`/`turn right`
+- [x] Pages publiques vérifiées après déploiement Vercel : aucun lien ni texte « Commander » sur l'accueil, `/services`, `/reserver`
+- [ ] Test sur une réservation réelle avec comptes chauffeur/passager : carte, flèches, ETA, déplacement du marqueur
 
 ---
 
