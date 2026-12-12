@@ -74,7 +74,7 @@ Assez de détail pour comprendre le code sans le relire.>
 - [x] `npm ls cross-spawn --omit=dev` → `7.1.2`
 - [x] `npm audit --omit=dev --audit-level=critical` → code de sortie `0` (plus aucune vulnérabilité critique)
 - [x] `npm run build` — OK
-- [ ] CI GitHub Actions verte après push (à vérifier sur le commit `7270c8d`)
+- [x] CI GitHub Actions verte après push (run `48917095689`, commit `808bf4e`)
 
 ---
 
