@@ -12,7 +12,7 @@
  * @date 2026-01-22
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAppState } from '../../hooks/useAppState';
 import { LiveRideTracking } from '../LiveRideTracking';
 import { projectId, publicAnonKey } from '../../utils/supabase/info';
@@ -35,10 +35,12 @@ interface Location {
 export function ActiveRideNavigationScreen() {
   const { state, setCurrentScreen, updateRide } = useAppState();
   const currentRide = state.currentRide;
+  // Identifiant du conducteur connecté (le state n'expose pas `userId`).
+  const driverId = state.currentDriver?.id || '';
   const [elapsedTime, setElapsedTime] = useState(0);
   const [currentCost, setCurrentCost] = useState(0);
   const [currentLocation, setCurrentLocation] = useState<Location | null>(null);
-  const [isUpdatingLocation, setIsUpdatingLocation] = useState(false);
+  const sendingLocationRef = useRef(false);
   // 🆕 Confirmation paiement passager
   const [passengerPaid, setPassengerPaid] = useState<boolean | null>(null); // null = pas encore répondu
   const [isCompleting, setIsCompleting] = useState(false);
@@ -103,7 +105,7 @@ export function ActiveRideNavigationScreen() {
 
   // 📍 Mise à jour de la position du conducteur en temps réel
   useEffect(() => {
-    if (!currentRide || !state.userId) return;
+    if (!currentRide || !driverId) return;
 
     let watchId: number | null = null;
 
@@ -117,9 +119,9 @@ export function ActiveRideNavigationScreen() {
 
           setCurrentLocation(newLocation);
 
-          // Envoyer la position au serveur (throttle pour éviter trop de requêtes)
-          if (!isUpdatingLocation) {
-            setIsUpdatingLocation(true);
+          // Envoyer la position au serveur (une requête à la fois).
+          if (!sendingLocationRef.current) {
+            sendingLocationRef.current = true;
             
             try {
               const response = await fetch(
@@ -131,7 +133,7 @@ export function ActiveRideNavigationScreen() {
                     'Content-Type': 'application/json'
                   },
                   body: JSON.stringify({
-                    driverId: state.userId,
+                    driverId: driverId,
                     lat: newLocation.lat,
                     lng: newLocation.lng
                   })
@@ -146,7 +148,7 @@ export function ActiveRideNavigationScreen() {
             } catch (error) {
               console.error('❌ Erreur envoi position:', error);
             } finally {
-              setIsUpdatingLocation(false);
+              sendingLocationRef.current = false;
             }
           }
         },
@@ -169,7 +171,7 @@ export function ActiveRideNavigationScreen() {
         navigator.geolocation.clearWatch(watchId);
       }
     };
-  }, [currentRide, state.userId, isUpdatingLocation]);
+  }, [currentRide?.id, driverId]);
 
   // ⏱️ Chronomètre de la course (gelé si suspendu/arrêté par SmartCabb)
   useEffect(() => {
@@ -207,7 +209,7 @@ export function ActiveRideNavigationScreen() {
   // 🏁 Terminer la course
   const handleEndRide = async () => {
     if (!passengerPaid) return; // sécurité supplémentaire
-    if (!currentRide || !state.userId) return;
+    if (!currentRide || !driverId) return;
     setIsCompleting(true);
 
     try {
@@ -223,7 +225,7 @@ export function ActiveRideNavigationScreen() {
           },
           body: JSON.stringify({
             rideId: currentRide.id,
-            driverId: state.userId,
+            driverId: driverId,
             actualCost: currentCost > 0 ? currentCost : currentRide.estimatedPrice,
             endLocation: currentLocation || destination
           })
@@ -300,7 +302,7 @@ export function ActiveRideNavigationScreen() {
           <SOSButton
             role="driver"
             variant="compact"
-            userId={state.currentDriver?.id || state.userId}
+            userId={state.currentDriver?.id || driverId}
             userName={state.currentDriver?.name}
             userPhone={state.currentDriver?.phone}
             rideId={currentRide.id}
