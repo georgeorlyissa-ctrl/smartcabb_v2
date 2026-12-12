@@ -92,7 +92,7 @@ export function RideTrackingScreen() {
     const fetchDriverLocation = async () => {
       try {
         const response = await fetch(
-          `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/drivers/${currentRide.driverId}/location`,
+          `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/drivers/location/${currentRide.driverId}`,
           {
             headers: {
               'Authorization': `Bearer ${publicAnonKey}`

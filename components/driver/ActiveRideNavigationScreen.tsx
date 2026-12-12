@@ -132,7 +132,8 @@ export function ActiveRideNavigationScreen() {
                   },
                   body: JSON.stringify({
                     driverId: state.userId,
-                    location: newLocation
+                    lat: newLocation.lat,
+                    lng: newLocation.lng
                   })
                 }
               );

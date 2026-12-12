@@ -7,6 +7,8 @@ import { PreciseGPSTracker } from '../../lib/precise-gps';
 import { stopAllNotifications } from '../../lib/notification-sound';
 
 import { getCommissionRateForRide, calculateCommission, calculateDriverEarnings, calculateRideMeterCost } from '../../lib/pricing';
+import * as GoogleMapsService from '../../lib/google-maps-service';
+import { calculateDuration } from '../../lib/duration-calculator';
 
 import { projectId, publicAnonKey } from '../../utils/supabase/info';
 import { toast } from '../../lib/toast';
@@ -51,6 +53,48 @@ function fmt(s: number) {
   return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
+function haversineKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const R = 6371;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const x =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos((a.lat * Math.PI) / 180) *
+      Math.cos((b.lat * Math.PI) / 180) *
+      Math.sin(dLng / 2) ** 2;
+  return R * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+
+/** Normalise `pickup`/`destination` : les courses réservées stockent
+ *  `{ coordinates: { lat, lng } }`, d'autres anciens formats `{ lat, lng }`
+ *  ou `pickupLat`/`pickup_lat`. */
+function normalizePoint(source: any, fallbackAddress?: string): { lat: number; lng: number; address?: string } | null {
+  if (!source) return null;
+  const lat = Number(source.lat ?? source.coordinates?.lat ?? source.latitude);
+  const lng = Number(source.lng ?? source.coordinates?.lng ?? source.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return { lat, lng, address: source.address || source.name || fallbackAddress };
+}
+
+/** Rend les instructions OSRM/Google lisibles en français. */
+function formatInstruction(raw?: string): string {
+  const text = String(raw || '').trim();
+  if (!text) return 'Suivez l’itinéraire';
+  const lower = text.toLowerCase();
+  const road = text
+    .replace(/^(turn|continue|merge|fork|roundabout|depart|arrive)\s*(slight\s+)?(left|right|straight)?\s*/i, '')
+    .trim();
+  const suffix = road ? ` sur ${road}` : '';
+  if (lower.includes('arrive')) return 'Vous êtes arrivé à destination';
+  if (lower.includes('depart')) return 'Démarrez et suivez l’itinéraire';
+  if (lower.includes('roundabout')) return 'Prenez le rond-point et suivez la sortie indiquée';
+  if (lower.includes('left')) return `Tournez à gauche${suffix}`;
+  if (lower.includes('right')) return `Tournez à droite${suffix}`;
+  if (lower.includes('straight')) return `Continuez tout droit${suffix}`;
+  if (lower.includes('merge') || lower.includes('fork')) return `Prenez la bifurcation${suffix}`;
+  return text;
+}
+
 export function NavigationScreen({ onBack }: NavigationScreenProps) {
   const { state, setCurrentScreen, updateRide, updateDriver } = useAppState();
 
@@ -66,6 +110,27 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
 
   const ride   = state.currentRide;
   const driver = state.currentDriver;
+
+  const [driverLocation, setDriverLocation] = useState<{ lat: number; lng: number } | null>(() => {
+    const raw: any = driver as any;
+    const loc = raw?.currentLocation || raw?.current_location || raw?.location;
+    return normalizePoint(loc);
+  });
+  const [navigationRoute, setNavigationRoute] = useState<{
+    distance: number;
+    duration: number;
+    steps: any[];
+    path: [number, number][];
+  } | null>(null);
+
+  const pickupLocation = normalizePoint((ride as any)?.pickup, (ride as any)?.pickupAddress);
+  const destinationLocation = normalizePoint((ride as any)?.destination, (ride as any)?.destinationAddress);
+  const navigationTarget = phase === 'in_progress' ? destinationLocation : pickupLocation;
+  // Clé arrondie (~1 km) : l'itinéraire est recalculé quand le chauffeur a
+  // réellement progressé, pas à chaque point GPS (5 s).
+  const driverRouteKey = driverLocation
+    ? `${driverLocation.lat.toFixed(2)},${driverLocation.lng.toFixed(2)}`
+    : '';
 
   // ── Réservation : prix total fixé, dont 50 % d'acompte déjà versé ─────────
   // Le compteur horaire ne doit pas s'afficher comme « prix de la course » :
@@ -89,6 +154,40 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
   }, []);
 
   const isBillingActive = freeWaitDisabled || waitingTime >= FREE_WAIT_SECONDS;
+
+  // ── Itinéraire routier + guidage ──────────────────────────────────────────
+  // OSRM/Google renvoie le tracé et les manœuvres. La durée est recalculée
+  // avec le trafic Kinshasa si le fournisseur ne donne pas de trafic temps réel.
+  useEffect(() => {
+    const target = phase === 'in_progress' ? destinationLocation : pickupLocation;
+    const origin = phase === 'in_progress' ? pickupLocation : (driverLocation || pickupLocation);
+    if (!origin || !target) {
+      setNavigationRoute(null);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const route = await GoogleMapsService.getDirections(origin, target);
+        if (!route || cancelled) return;
+        const duration = route.trafficAware
+          ? Math.max(route.duration, calculateDuration(route.distance) * 0.75)
+          : calculateDuration(route.distance);
+        setNavigationRoute({
+          distance: route.distance,
+          duration,
+          steps: route.steps || [],
+          path: route.coordinates.map((c) => [c.lat, c.lng] as [number, number]),
+        });
+      } catch (e) {
+        console.warn('⚠️ [NAVIGATION] Itinéraire indisponible:', e);
+      }
+    })();
+
+    return () => { cancelled = true; };
+    // `driverRouteKey` : premier point GPS puis rafraîchissement ~1 km.
+  }, [phase, pickupLocation?.lat, pickupLocation?.lng, destinationLocation?.lat, destinationLocation?.lng, driverRouteKey]);
 
   // ── Waiting timer (phase waiting) ─────────────────────────────────────────
   useEffect(() => {
@@ -148,6 +247,7 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
     gps.start({
       onPositionUpdate: (position) => {
         const location = { lat: position.lat, lng: position.lng };
+        setDriverLocation(location);
         const now = Date.now();
 
         // Déplacement significatif (> ~15m) et throttle 5s
@@ -362,6 +462,44 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
 
   const waitPct = Math.min(100, Math.round((waitingTime / FREE_WAIT_SECONDS) * 100));
 
+  const remainingKm = driverLocation && navigationTarget
+    ? Math.max(0, haversineKm(driverLocation, navigationTarget) * 1.35)
+    : (navigationRoute?.distance || 0);
+  const remainingMin = phase === 'waiting' ? 0 : calculateDuration(remainingKm);
+  const nextStep = (() => {
+    if (phase === 'waiting') return null;
+    const steps = navigationRoute?.steps || [];
+    if (!steps.length) return null;
+    if (!driverLocation) return steps[0];
+    let best: { step: any; distance: number } | null = null;
+    // Un point d'approche derrière le chauffeur n'est pas la prochaine
+    // manœuvre : on écarte les étapes qui rallongent la distance à la cible.
+    const remainingToTarget = navigationTarget
+      ? haversineKm(driverLocation, navigationTarget)
+      : Number.POSITIVE_INFINITY;
+    for (const step of steps) {
+      const end = step?.endLocation;
+      if (!end || !Number.isFinite(Number(end.lat)) || !Number.isFinite(Number(end.lng))) continue;
+      const point = { lat: Number(end.lat), lng: Number(end.lng) };
+      if (navigationTarget && haversineKm(point, navigationTarget) > remainingToTarget + 0.2) continue;
+      const distance = haversineKm(driverLocation, point);
+      if (!best || distance < best.distance) best = { step, distance };
+    }
+    return best?.step || steps[0];
+  })();
+  const nextInstruction = phase === 'waiting'
+    ? 'Attente du passager'
+    : formatInstruction(nextStep?.instruction);
+  const nextTurnIcon = (() => {
+    if (phase === 'waiting') return '⏳';
+    const raw = String(nextStep?.instruction || '').toLowerCase();
+    if (raw.includes('left')) return '⬅️';
+    if (raw.includes('right')) return '➡️';
+    if (raw.includes('roundabout')) return '🔄';
+    if (raw.includes('arrive')) return '🏁';
+    return '⬆️';
+  })();
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -457,24 +595,51 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
           </div>
         </div>
 
-        {/* ── Carte ─────────────────────────────────────────────────────── */}
-        {ride?.pickup?.lat && ride?.destination?.lat ? (
-          <div className="rounded-xl overflow-hidden shadow-sm h-48">
-            <MapView
-              center={phase === 'in_progress' ? ride.destination : ride.pickup}
-              zoom={13}
-              showRoute
-              routeStart={ride.pickup}
-              routeEnd={ride.destination}
-              enableGeolocation
-              enableZoomControls
-              className="w-full h-full"
-            />
-          </div>
+        {/* ── Guidage + carte ──────────────────────────────────────────── */}
+        {pickupLocation && destinationLocation ? (
+          <>
+            <div className="rounded-xl bg-slate-900 text-white p-3 flex items-center justify-between gap-3 shadow-sm">
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="text-2xl leading-none flex-shrink-0">{nextTurnIcon}</span>
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-wide text-slate-400">
+                    {phase === 'in_progress' ? 'Vers la destination' : 'Vers le passager'}
+                  </p>
+                  <p className="text-sm font-semibold truncate">{nextInstruction}</p>
+                </div>
+              </div>
+              <div className="text-right flex-shrink-0">
+                <p className="text-xl font-bold leading-none">
+                  {phase === 'waiting' ? '—' : `${remainingMin} min`}
+                </p>
+                {phase !== 'waiting' && (
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    reste {remainingKm < 1 ? `${Math.round(remainingKm * 1000)} m` : `${remainingKm.toFixed(1)} km`}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-xl overflow-hidden shadow-sm h-56">
+              <MapView
+                center={driverLocation || (phase === 'in_progress' ? destinationLocation : pickupLocation)}
+                zoom={15}
+                pickup={pickupLocation}
+                destination={phase === 'in_progress' ? destinationLocation : undefined}
+                vehicleLocation={driverLocation || undefined}
+                routes={navigationRoute ? [{ id: 'active-ride', path: navigationRoute.path, active: true }] : undefined}
+                userRole="driver"
+                enableGeolocation
+                enableZoomControls
+                className="w-full h-full"
+              />
+            </div>
+          </>
         ) : (
-          <div className="h-48 bg-gray-100 rounded-xl flex items-center justify-center">
-            <MapPin className="w-6 h-6 text-gray-400 mr-2" />
-            <span className="text-gray-400 text-sm">Carte indisponible</span>
+          <div className="h-56 bg-gray-100 rounded-xl flex flex-col items-center justify-center gap-2 px-4 text-center">
+            <MapPin className="w-6 h-6 text-gray-400" />
+            <span className="text-gray-500 text-sm font-medium">Coordonnées du trajet incomplètes</span>
+            <span className="text-gray-400 text-xs">La carte s’affichera dès que le départ et la destination seront localisés.</span>
           </div>
         )}
 

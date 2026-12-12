@@ -7,6 +7,7 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { Link } from '../lib/simple-router';
 import { ImageCarousel } from '../components/ImageCarousel';
 import { PageHero } from '../components/PageHero';
+import { useRideOrderingStatus } from '../hooks/useAdminConfig';
 
 const BOOK_URL = '/commander';
 const RESERVE_URL = '/app/passenger?screen=scheduled-rides';
@@ -20,6 +21,8 @@ export function ServicesPage() {
   const [visibleServices, setVisibleServices] = useState<number[]>([]);
   const serviceRefs = useRef<(HTMLDivElement | null)[]>([]);
   const fr = language === 'fr';
+  // Commande immédiate suspendue → aucun bouton « Commander » n'est affiché.
+  const { enabled: rideOrderingEnabled } = useRideOrderingStatus();
 
   useEffect(() => {
     const observers: IntersectionObserver[] = [];
@@ -182,10 +185,12 @@ export function ServicesPage() {
         subtitle={t('services.subtitle')}
       >
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '44px' }}>
-          <Link to={BOOK_URL} className="btn-primary">
-            {fr ? 'Commander maintenant' : 'Book now'}
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
-          </Link>
+          {rideOrderingEnabled && (
+            <Link to={BOOK_URL} className="btn-primary">
+              {fr ? 'Commander maintenant' : 'Book now'}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+            </Link>
+          )}
           <a href={RESERVE_URL} className="btn-outline" style={{ background: 'rgba(255,255,255,0.12)', color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }}>
             📅 {fr ? 'Réserver à l’avance' : 'Book in advance'}
           </a>
@@ -270,7 +275,7 @@ export function ServicesPage() {
                             <div style={{ fontSize: '12px', color: '#94a3b8' }}>{service.priceNote}</div>
                           </div>
                           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                            {!service.reservationOnly && <Link to={BOOK_URL} className="btn-primary">{fr ? 'Commander' : 'Book'}</Link>}
+                            {!service.reservationOnly && rideOrderingEnabled && <Link to={BOOK_URL} className="btn-primary">{fr ? 'Commander' : 'Book'}</Link>}
                             <a href={RESERVE_URL} className="btn-outline">📅 {fr ? 'Réserver' : 'Reserve'}</a>
                           </div>
                         </div>
@@ -344,11 +349,15 @@ export function ServicesPage() {
             <h2 style={{ fontSize: 'clamp(30px,4vw,44px)', fontWeight: '900', color: 'white', marginBottom: '14px', letterSpacing: '-0.01em' }}>{t('cta.title')}</h2>
             <p style={{ fontSize: '17px', color: 'rgba(255,255,255,0.85)', marginBottom: '34px' }}>{t('cta.subtitle')}</p>
             <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
-              <Link to={BOOK_URL} className="inline-block px-8 py-4 bg-white font-bold rounded-full hover:shadow-2xl hover:scale-105 transition-all text-lg" style={{ color: BLUE }}>
-                {fr ? 'Commander une course' : 'Book a ride'}
-              </Link>
-              <a href={RESERVE_URL} className="inline-block px-8 py-4 font-bold rounded-full hover:scale-105 transition-all text-lg"
-                style={{ border: '2px solid white', color: 'white' }}>
+              {rideOrderingEnabled && (
+                <Link to={BOOK_URL} className="inline-block px-8 py-4 bg-white font-bold rounded-full hover:shadow-2xl hover:scale-105 transition-all text-lg" style={{ color: BLUE }}>
+                  {fr ? 'Commander une course' : 'Book a ride'}
+                </Link>
+              )}
+              <a href={RESERVE_URL} className={rideOrderingEnabled
+                ? 'inline-block px-8 py-4 font-bold rounded-full hover:scale-105 transition-all text-lg'
+                : 'inline-block px-8 py-4 bg-white font-bold rounded-full hover:shadow-2xl hover:scale-105 transition-all text-lg'}
+                style={rideOrderingEnabled ? { border: '2px solid white', color: 'white' } : { color: BLUE }}>
                 📅 {fr ? 'Réserver à l’avance' : 'Book in advance'}
               </a>
             </div>

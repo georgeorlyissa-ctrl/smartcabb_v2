@@ -169,7 +169,7 @@ function seoPrerender() {
         <p>Contact : <a href="tel:+243960624008">+243 960 624 008</a> · <a href="mailto:contact@smartcabb.com">contact@smartcabb.com</a></p>
         <nav>
           <a href="https://www.smartcabb.com/">Accueil</a>
-          <a href="https://www.smartcabb.com/commander">Commander une course</a>
+          <a href="https://www.smartcabb.com/reserver">Réserver un chauffeur</a>
           <a href="https://www.smartcabb.com/reserver">Réserver un chauffeur</a>
           <a href="https://www.smartcabb.com/services">Nos services</a>
           <a href="https://www.smartcabb.com/drivers">Devenir chauffeur</a>

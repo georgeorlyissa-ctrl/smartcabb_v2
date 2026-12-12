@@ -203,7 +203,9 @@ export function OpenStreetMapView({
       });
     }
     if (valid(vehicle)) {
-      desired.push({ key: 'vehicle', lat: vehicle.lat, lng: vehicle.lng, iconKey: 'veh', build: vehicleIcon, z: 900, title: 'Véhicule' });
+      // Au-dessus du point de prise en charge : quand le chauffeur est arrivé,
+      // la voiture doit rester visible et non disparaître derrière le bonhomme.
+      desired.push({ key: 'vehicle', lat: vehicle.lat, lng: vehicle.lng, iconKey: 'veh', build: vehicleIcon, z: 1100, title: 'Véhicule' });
     }
     if (valid(destination)) {
       desired.push({ key: 'destination', lat: destination.lat, lng: destination.lng, iconKey: 'dest', build: destinationIcon, z: 800, title: 'Destination' });
@@ -280,12 +282,19 @@ export function OpenStreetMapView({
     if (points.length === 0 && valid(center)) points.push([center.lat, center.lng]);
 
     const signature = [
-      sig(pickup), sig(userMarker), sig(vehicle), sig(destination),
+      sig(pickup), sig(userMarker), sig(destination),
       markers.map(sig).join(';'),
       nearbyDrivers.map((d) => d.id).sort().join(','),
     ].join('|');
 
-    if (points.length > 1 && signature !== fitSignatureRef.current) {
+    // Navigation conducteur : la caméra suit la voiture (center/zoom) ; un
+    // fitBounds à chaque point GPS ferait sauter le zoom en pleine course.
+    const hasActiveRoute = (routes || []).some(
+      (r) => r?.active && Array.isArray(r.path) && r.path.length > 1,
+    );
+    const followVehicle = userRole === 'driver' && valid(vehicle) && hasActiveRoute;
+
+    if (!followVehicle && points.length > 1 && signature !== fitSignatureRef.current) {
       fitSignatureRef.current = signature;
       try {
         const bounds = Leaflet.latLngBounds(points);

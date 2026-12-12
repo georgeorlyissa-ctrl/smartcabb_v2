@@ -15,6 +15,7 @@ import { PageHero } from '../components/PageHero';
 import { useLanguage } from '../contexts/LanguageContext';
 import { Link } from '../lib/simple-router';
 import { LandingKitStyles, SITE_BLUE, useInViewCustom } from '../components/public/LandingKit';
+import { useRideOrderingStatus } from '../hooks/useAdminConfig';
 
 const RESERVE_URL = '/app/passenger?screen=scheduled-rides';
 const APP_URL = '/app/passenger?screen=map';
@@ -22,6 +23,8 @@ const APP_URL = '/app/passenger?screen=map';
 export function BookDriverPage() {
   const { language } = useLanguage();
   const fr = language === 'fr';
+  // Commande immédiate suspendue → son bouton n'est plus proposé ici.
+  const { enabled: rideOrderingEnabled } = useRideOrderingStatus();
 
   const whatsappMessage = fr
     ? 'Bonjour SmartCabb, je souhaite parler à un conseiller pour une réservation.'
@@ -372,9 +375,11 @@ export function BookDriverPage() {
             <Link to={RESERVE_URL} className="lk-btn-light">
               {fr ? 'Réserver mon chauffeur' : 'Book my driver'}
             </Link>
-            <Link to={APP_URL} className="lk-btn-light" style={{ background: 'rgba(255,255,255,0.14)', color: '#fff' }}>
-              {fr ? 'Commander une course' : 'Order a ride'}
-            </Link>
+            {rideOrderingEnabled && (
+              <Link to={APP_URL} className="lk-btn-light" style={{ background: 'rgba(255,255,255,0.14)', color: '#fff' }}>
+                {fr ? 'Commander une course' : 'Order a ride'}
+              </Link>
+            )}
           </div>
         </div>
       </section>

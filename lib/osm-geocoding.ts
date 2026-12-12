@@ -337,18 +337,28 @@ export async function osrmRoute(
       lat,
       lng,
     }));
+    const rawSteps = route.legs?.[0]?.steps || [];
     return {
       distance: Number(route.distance) / 1000,
       duration: Number(route.duration) / 60,
       coordinates,
       polyline: '',
-      steps: (route.legs?.[0]?.steps || []).map((step: any) => ({
-        instruction: [step.maneuver?.type, step.name].filter(Boolean).join(' ') || 'Continuer',
-        distance: Number(step.distance) / 1000,
-        duration: Number(step.duration) / 60,
-        startLocation: coordinates[0],
-        endLocation: coordinates[coordinates.length - 1],
-      })),
+      steps: rawSteps.map((step: any, index: number) => {
+        const startLoc = Array.isArray(step?.maneuver?.location)
+          ? { lat: Number(step.maneuver.location[1]), lng: Number(step.maneuver.location[0]) }
+          : coordinates[0];
+        const nextLoc = rawSteps[index + 1]?.maneuver?.location;
+        const endLoc = Array.isArray(nextLoc)
+          ? { lat: Number(nextLoc[1]), lng: Number(nextLoc[0]) }
+          : coordinates[coordinates.length - 1];
+        return {
+          instruction: [step.maneuver?.type, step.maneuver?.modifier, step.name].filter(Boolean).join(' ') || 'Continuer',
+          distance: Number(step.distance) / 1000,
+          duration: Number(step.duration) / 60,
+          startLocation: startLoc,
+          endLocation: endLoc,
+        };
+      }),
     };
   } catch (error) {
     console.warn('⚠️ [OSRM]', error);

@@ -739,13 +739,25 @@ async function osrmDirections(origin: string, destination: string): Promise<any 
       trafficAware: false,
       coordinates,
       polyline: '',
-      steps: (leg?.steps || []).map((step: any) => ({
-        instruction: [step.maneuver?.type, step.name].filter(Boolean).join(' ') || 'Continuer',
-        distance: Number(step.distance) / 1000,
-        duration: Number(step.duration) / 60,
-        startLocation: coordinates[0],
-        endLocation: coordinates[coordinates.length - 1],
-      })),
+      steps: (() => {
+        const rawSteps = leg?.steps || [];
+        return rawSteps.map((step: any, index: number) => {
+          const startLoc = Array.isArray(step?.maneuver?.location)
+            ? { lat: Number(step.maneuver.location[1]), lng: Number(step.maneuver.location[0]) }
+            : coordinates[0];
+          const nextLoc = rawSteps[index + 1]?.maneuver?.location;
+          const endLoc = Array.isArray(nextLoc)
+            ? { lat: Number(nextLoc[1]), lng: Number(nextLoc[0]) }
+            : coordinates[coordinates.length - 1];
+          return {
+            instruction: [step.maneuver?.type, step.maneuver?.modifier, step.name].filter(Boolean).join(' ') || 'Continuer',
+            distance: Number(step.distance) / 1000,
+            duration: Number(step.duration) / 60,
+            startLocation: startLoc,
+            endLocation: endLoc,
+          };
+        });
+      })(),
       source: 'osrm',
     };
   } catch (error) {

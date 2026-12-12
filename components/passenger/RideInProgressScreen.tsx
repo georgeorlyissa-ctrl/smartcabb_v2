@@ -116,11 +116,13 @@ export function RideInProgressScreen() {
     if (meterState === 'stopped') toast.info('⏹️ Chronomètre arrêté par SmartCabb');
   }, [meterState]);
 
-  // Position simulée du conducteur
-  const [driverLocation, setDriverLocation] = useState({
-    lat: currentRide?.pickup?.lat || -4.3276,
-    lng: currentRide?.pickup?.lng || 15.3136,
-  });
+  // Position réelle du conducteur. `null` tant que le backend n'a pas envoyé
+  // de coordonnées : mieux vaut ne rien afficher qu'une fausse voiture au
+  // point de prise en charge.
+  const [driverLocation, setDriverLocation] = useState<{
+    lat: number;
+    lng: number;
+  } | null>(null);
 
   const mapRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<any>(null);
@@ -434,8 +436,10 @@ export function RideInProgressScreen() {
           // elle s'affichait noire sur iPhone tant que Google Maps n'est pas activé.
           provider="osm"
           routes={mapRoutes}
-          center={driverLocation}
-          vehicleLocation={driverLocation}
+          center={driverLocation || (currentRide.pickup?.lat && currentRide.pickup?.lng
+            ? { lat: currentRide.pickup.lat, lng: currentRide.pickup.lng }
+            : undefined)}
+          vehicleLocation={driverLocation || undefined}
           zoom={14}
           className="w-full h-full"
           showUserLocation={false}
@@ -453,7 +457,6 @@ export function RideInProgressScreen() {
             address: currentRide.destination.address
           } : undefined}
           enableZoomControls={true}
-          disableAutoCenter={true}
         />
       </div>
 
@@ -467,6 +470,11 @@ export function RideInProgressScreen() {
                 <h1 className="text-lg font-bold text-white drop-shadow-lg">{t('ride_in_progress')}</h1>
                 {/* ✅ TRADUIT : "Trajet vers votre destination" */}
                 <p className="text-xs text-white/90 drop-shadow-md">{t('driver_on_way')}</p>
+                {!driverLocation && (
+                  <p className="text-[11px] text-white/80 drop-shadow-md mt-1">
+                    📡 Position du chauffeur en cours de réception…
+                  </p>
+                )}
               </div>
               <div className="flex items-center space-x-2">
                 {/* 🚦 Plus de bouton d'annulation : une course commencée ne s'annule pas */}

@@ -121,10 +121,10 @@ All payments are secure and our prices are transparent, with no hidden fees. Onc
 
   reservation: {
     keywords: ['réservation', 'reservation', 'commander', 'réserver', 'reserver', 'commande', 'book', 'booking', 'course', 'trajet', 'voyage', 'commander une course'],
-    fr: `Réserver une course chez SmartCabb est simple. Rendez-vous sur smartcabb.com, cliquez sur Commander, indiquez votre adresse de départ puis votre destination, choisissez le véhicule qui vous convient et confirmez.
+    fr: `Réserver une course chez SmartCabb est simple. Rendez-vous sur smartcabb.com, cliquez sur « Réserver votre chauffeur », indiquez votre adresse de départ puis votre destination, choisissez le véhicule qui vous convient et confirmez.
 
 Vous pouvez aussi nous appeler directement au +243 960 624 008. Petit conseil : passez par le site pour avoir une estimation du prix avant même de réserver.`,
-    en: `Booking a SmartCabb ride is simple. Go to smartcabb.com, click Book Now, enter your pickup address and your destination, choose the vehicle that suits you, and confirm.
+    en: `Booking a SmartCabb ride is simple. Go to smartcabb.com, click “Book your driver”, enter your pickup address and your destination, choose the vehicle that suits you, and confirm.
 
 You can also call us directly at +243 960 624 008. A tip: use the website to get a price estimate before you even book.`
   },

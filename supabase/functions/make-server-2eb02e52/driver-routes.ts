@@ -1242,6 +1242,45 @@ app.get("/location/:driverId", async (c) => {
   }
 });
 
+// ─── GET /:driverId/location — Alias de /location/:driverId ──────────────────
+// Conservé pour les anciennes versions de l'application passager qui
+// interrogeaient `/drivers/<id>/location` (404 silencieux sinon).
+app.get("/:driverId/location", async (c) => {
+  try {
+    const driverId = c.req.param("driverId");
+    const auth = await requireUser(c);
+    if (!auth.ok) return auth.response;
+
+    let driver: any;
+    try {
+      driver = await readDriverLiveLite(driverId);
+    } catch (e) {
+      console.error("❌ [DRIVERS/LOCATION-GET-ALIAS] Lecture impossible:", e);
+      return c.json({ success: false, error: "Service momentanément indisponible", retry: true }, 503);
+    }
+    if (!driver) {
+      return c.json({ success: false, error: "Conducteur non trouvé" }, 404);
+    }
+
+    const location =
+      driver.currentLocation ||
+      driver.lastLocation ||
+      driver.location ||
+      driver.current_location ||
+      null;
+
+    return c.json({
+      success: true,
+      driverId,
+      location,
+      isOnline: driver.isOnline ?? driver.is_online ?? false,
+    });
+  } catch (error) {
+    console.error("❌ [DRIVERS/LOCATION-GET-ALIAS] Erreur:", error);
+    return c.json({ success: false, error: "Erreur serveur" }, 500);
+  }
+});
+
 // ─── POST /:driverId/location — Mettre à jour la position ────────────────────
 app.post("/:driverId/location", async (c) => {
   try {
@@ -1295,8 +1334,8 @@ app.post("/update-driver-location", async (c) => {
     const auth = await requireOwnerOrAdmin(c, driverId);
     if (!auth.ok) return auth.response;
 
-    const lat = body.lat ?? body.latitude;
-    const lng = body.lng ?? body.longitude;
+    const lat = body.lat ?? body.latitude ?? body.location?.lat;
+    const lng = body.lng ?? body.longitude ?? body.location?.lng;
 
     if (!driverId || lat === undefined || lng === undefined) {
       return c.json({ success: false, error: "driverId, lat et lng requis" }, 400);
