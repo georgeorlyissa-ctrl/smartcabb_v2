@@ -42,6 +42,42 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (84) — CI : vulnérabilité critique `cross-spawn` corrigée
+
+- **Commit** : `7270c8d` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / ci
+- **Objectif** : faire repasser la CI GitHub Actions au vert. Le job échouait sur `npm audit --audit-level=critical` à cause de `cross-spawn@7.0.6` (injection de commandes sous Windows).
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `package.json` | Ajout de `"overrides": { "cross-spawn": "^7.1.2" }` |
+| `package-lock.json` | `cross-spawn` passé de `7.0.6` à `7.1.2` |
+
+### Description technique
+- **Cause réelle de l'échec** : la CI exécute `npx tsc --noEmit` (informatif, `continue-on-error`), le build, puis `npm audit --omit=dev --audit-level=critical`. Seul l'audit critique fait échouer le job.
+- `cross-spawn@7.0.6` est une dépendance transitive de production : `@capacitor/cli` → `@ionic/utils-subprocess` → `cross-spawn`. L'audit signale une injection de commandes lors du lancement de fichiers `.bat` sous Windows (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f).
+- L'override force la version corrigée `7.1.2`, compatible avec la plage `^7.0.3` demandée par `@ionic/utils-subprocess`.
+- Les annotations TypeScript visibles dans l'email GitHub (`Deno` introuvable, `c` implicitement `any`, `error` inconnu) concernent les Edge Functions Deno et ne sont **pas** la cause de l'échec : l'étape de types est volontairement non bloquante. Le build Vite, lui, passe.
+
+### Impact produit
+- Aucun changement d'exécution pour l'application ; seule la chaîne de build/CI est corrigée.
+- La CI peut à nouveau valider les pushes et le prochain déploiement Vercel reste indépendant.
+
+### Risques & rollback
+- **Risque** : très faible — `cross-spawn` 7.1.2 est un correctif de sécurité dans la même majeure.
+- **Rollback** : retirer le bloc `overrides` de `package.json`, `npm install`, puis redéployer.
+- **Reste à traiter (non bloquant)** : 6 vulnérabilités `high` (`@grpc/grpc-js` via Firebase, `tar`, `websocket-driver`, `minimatch`). Elles ne bloquent pas la CI (`--audit-level=critical`) mais méritent une mise à jour planifiée.
+
+### Tests / vérifications
+- [x] `npm ls cross-spawn --omit=dev` → `7.1.2`
+- [x] `npm audit --omit=dev --audit-level=critical` → code de sortie `0` (plus aucune vulnérabilité critique)
+- [x] `npm run build` — OK
+- [ ] CI GitHub Actions verte après push (à vérifier sur le commit `7270c8d`)
+
+---
+
 ## 2026-12-12 (83) — Cartes des réservations, guidage chauffeur, position réelle et masquage de « Commander »
 
 - **Commits** : `21bf75b`, `c25f88c`, `43d14a2`, `9afaf84`, `92da4ef`, `79d50ed`, `5db3b79`, `dae336e` (branche `main`, poussés sur `origin`)
