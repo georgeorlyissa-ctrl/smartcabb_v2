@@ -66,7 +66,11 @@ function readCache(): AdminConfig {
       const raw = localStorage.getItem(key);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed?.exchangeRate) return { ...DEFAULTS, ...parsed };
+        if (parsed?.exchangeRate) {
+          // Fail-closed : tant que le serveur n'a pas répondu, on ne fait pas
+          // confiance au cache pour réafficher un bouton « Commander ».
+          return { ...DEFAULTS, ...parsed, rideOrderingEnabled: false };
+        }
       }
     }
   } catch (_) {}
