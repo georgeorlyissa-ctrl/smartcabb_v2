@@ -42,6 +42,51 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-11 (82) — Recherche d'adresses : Nominatim systématique, doublons et point sur la carte
+
+- **Commit** : `9266c78` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix / UX (recherche d'adresses)
+- **Objectif** : faire apparaître davantage d'adresses/rues dans la barre de recherche et offrir une solution quand l'adresse n'existe pas dans OpenStreetMap.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `api/geocode.ts` | Nominatim interrogé aussi pour les requêtes qui ressemblent à une adresse, même si Photon renvoie déjà 8+ résultats |
+| `lib/osm-geocoding.ts` | Deuxième requête avec « Kinshasa » si la première ne renvoie rien ; dédoublonnage par nom + coordonnées |
+| `supabase/functions/make-server-2eb02e52/google-maps-api.ts` | Même règle Nominatim pour la recherche backend |
+| `components/passenger/YangoStyleSearch.tsx` | Dédoublonnage nom + coordonnées ; bouton « Choisir sur la carte » dans la liste et dans l'état vide |
+| `components/passenger/MapScreen.tsx` | Mode sélection de destination : un tap sur la carte place la destination et ouvre l'estimation |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Pourquoi des adresses manquaient** : Photon renvoie souvent beaucoup de rues voisines (20 résultats) tout en ratant l'adresse exacte. L'ancien code interrogeait Nominatim seulement si Photon renvoyait moins de 8 résultats. De plus, le dédoublonnage se faisait sur le nom seul, ce qui masquait deux rues homonymes.
+- **Correctifs** :
+  - Nominatim est maintenant interrogé pour toute requête contenant `rue`, `avenue`, `boulevard`, `route`, `place`, `quartier`, `commune`, un numéro ou `#`, via le proxy Vercel (`/api/geocode`) et le backend.
+  - Si la première recherche ne renvoie rien, une seconde requête `<adresse> Kinshasa` est tentée.
+  - Le dédoublonnage conserve `nom + latitude + longitude`, donc les homonymes de quartiers différents restent visibles.
+  - Si aucune adresse ne correspond, l'utilisateur peut toucher **« Choisir sur la carte »** : le point choisi devient la destination, avec reverse geocoding et ouverture de l'estimation.
+- **Google** : Google Places/Geocoding n'est toujours pas actif avec la clé serveur actuelle. OSM/Photon/Nominatim reste le secours gratuit ; pour les adresses non cartographiées dans OSM, le point sur la carte est la solution immédiate.
+
+### Impact produit
+- Plus de rues/adresses proposées, notamment celles qui étaient masquées par des homonymes.
+- Une adresse absente d'OSM peut désormais être positionnée manuellement sur la carte sans bloquer la commande.
+- Les suggestions restent limitées à 25 résultats pour préserver la lisibilité.
+
+### Risques & rollback
+- **Risque** : Nominatim public a une limite d'usage (1 requête/seconde) ; le proxy Vercel met en cache 10 minutes. Pour un volume élevé, activer Google Places/Geocoding ou auto-héberger Photon/Nominatim.
+- **Risque** : certaines adresses ne figurent dans aucune base OSM ; le point sur la carte est alors la seule solution.
+- **Rollback** : `git revert 9266c78` + redéploiement Vercel/Edge Function.
+
+### Tests / vérifications
+- [x] `/api/geocode` : `Avenue Colonel Mondjiba` 2, `Mbanza Lemba` 6, `Rue Kasa-Vubu` 20, `Kintambo` 16, `Boulevard du 30 Juin` 19, `Clinique Ngaliema` 9
+- [x] `npm run build` — OK (Vite, 28,03 s)
+- [x] `npx tsc --noEmit` — pas de nouvelle erreur sur les fichiers modifiés
+- [x] Edge Function redéployée
+- [ ] Test visuel dans l'app passager avec un compte réel : adresse OSM, adresse absente + point sur la carte
+
+---
+
 ## 2026-12-11 (81) — Recherche d'adresses : proxy OSM Vercel et correctifs
 
 - **Commits** : `174d083`, `d1782a7`, `d152749` (branche `main`, poussés sur `origin`)
