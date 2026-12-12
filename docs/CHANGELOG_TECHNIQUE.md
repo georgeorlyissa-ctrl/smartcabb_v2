@@ -42,6 +42,56 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (83) — Cartes des réservations, guidage chauffeur, position réelle et masquage de « Commander »
+
+- **Commit** : `21bf75b` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix / UX (carte, navigation, position, conversion)
+- **Objectif** : la carte d'une course réservée ne s'affichait pas côté chauffeur ; le passager pouvait voir le véhicule à une mauvaise position ; et le bouton « Commander une course » devait disparaître partout tant que la commande immédiate est suspendue.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `components/driver/NavigationScreen.tsx` | Normalisation `pickup`/`destination` (`coordinates`), itinéraire OSRM/Google, ETA trafic Kinshasa, instructions gauche/droite, marqueur véhicule temps réel, remplacement du message « Carte indisponible » |
+| `components/OpenStreetMapView.tsx` | Véhicule au-dessus du bonhomme ; plus de `fitBounds` à chaque point GPS pendant la navigation conducteur (zoom stable) |
+| `components/passenger/RideInProgressScreen.tsx` | Plus de fausse voiture au point de prise en charge : coordonnées réelles uniquement, message d'attente, carte qui suit le chauffeur |
+| `components/passenger/RideTrackingScreen.tsx` | Correction de l'URL de position : `/drivers/location/:id` |
+| `components/passenger/RideScreen.tsx` | Même correction d'URL |
+| `components/driver/ActiveRideNavigationScreen.tsx` | Envoi `lat`/`lng` au lieu d'un objet `location` imbriqué (position jamais enregistrée auparavant) |
+| `supabase/functions/make-server-2eb02e52/driver-routes.ts` | Alias GET `/:driverId/location`, acceptation de `body.location` sur `update-driver-location` |
+| `lib/osm-geocoding.ts` | Étapes OSRM avec coordonnées de manœuvre (`endLocation`) pour le guidage |
+| `supabase/functions/make-server-2eb02e52/google-maps-api.ts` | Même enrichissement des étapes OSRM côté backend |
+| `pages/LandingPage.tsx`, `pages/ServicesPage.tsx`, `pages/BookDriverPage.tsx` | Boutons « Commander » masqués tant que `rideOrderingEnabled` est faux ; CTA de remplacement vers la réservation |
+| `components/ChatWidget.tsx` | Réponse FAQ orientée réservation |
+| `vite.config.ts` | Lien `<noscript>` remplacé par « Réserver un chauffeur » |
+
+### Description technique
+- **Carte chauffeur vide** : les courses issues d'une réservation stockent `pickup = { coordinates: { lat, lng } }`. L'ancien écran testait `ride.pickup.lat`, obtenait `undefined` et affichait « Carte indisponible ». `normalizePoint()` accepte désormais `lat/lng`, `coordinates.lat/lng` et `latitude/longitude`.
+- **Guidage** : l'écran calcule l'itinéraire vers le passager (phase `pickup`) puis vers la destination (phase `in_progress`) via `getDirections` (Google si actif, sinon OSRM). Les étapes OSRM contiennent maintenant `startLocation`/`endLocation` (coordonnées de manœuvre) et la durée est recalculée avec le profil de trafic Kinshasa (`calculateDuration`) quand le fournisseur n'a pas de trafic temps réel.
+- **Prochaine manœuvre** : sélection du point de manœuvre le plus proche devant le chauffeur (les étapes déjà dépassées sont écartées), avec flèche ⬅️/➡️/⬆️, distance restante et minutes restantes. L'itinéraire est recalculé au premier point GPS puis environ tous les 1 km, pas toutes les 5 s.
+- **Position réelle** : le marqueur véhicule utilise les points GPS envoyés par `PreciseGPSTracker` (throttle 5 s). `ActiveRideNavigationScreen` envoyait `{ location: {lat,lng} }` alors que le backend attendait `lat`/`lng` : la position n'était donc jamais mise à jour. Les deux formats sont acceptés.
+- **Compatibilité** : les anciennes versions de l'app passager interrogeaient `GET /drivers/<id>/location` (404). Un alias renvoie maintenant la même position que `GET /drivers/location/<id>`.
+- **Masquage** : `useRideOrderingStatus()` (défaut fermé) conditionne tous les CTA de commande immédiate. Dès que l'admin réactive `rideOrderingEnabled`, les boutons réapparaissent sans redéploiement.
+
+### Impact produit / comportement visible
+- Le chauffeur voit la carte, le tracé, la direction à prendre et le temps restant, avec sa voiture à sa position GPS exacte.
+- Le passager ne voit plus une voiture inventée au point de départ : tant que la position n'est pas reçue, un message l'indique ; ensuite le marqueur suit le chauffeur.
+- « Commander une course », « Commander maintenant », « Commander » et « Book a ride » ne sont plus visibles sur le site public. La réservation reste accessible partout.
+
+### Risques & rollback
+- **Risque** : OSRM public peut être lent ou indisponible ; la carte reste affichée avec le trajet direct et les marqueurs, sans instructions.
+- **Risque** : le calcul d'ETA utilise la distance à vol d'oiseau × 1,35 ; il peut varier de quelques minutes selon les détours réels.
+- **Rollback** : `git revert 21bf75b` puis redéploiement Vercel + Edge Function. Le flag `rideOrderingEnabled` reste indépendant.
+
+### Tests / vérifications
+- [x] `npm run build` — OK (Vite)
+- [x] `npx tsc --noEmit` — pas de nouvelle erreur sur les fichiers modifiés (erreurs historiques `Ride`/Deno inchangées)
+- [x] Edge Function redéployée avec l'alias de position
+- [ ] Test sur une réservation réelle : carte chauffeur, flèches, ETA, marqueur passager
+- [ ] Vérification visuelle post-déploiement : CTA « Commander » absents de l'accueil, des services et de la page réservation
+
+---
+
 ## 2026-12-11 (82) — Recherche d'adresses : Nominatim systématique, doublons et point sur la carte
 
 - **Commit** : `9266c78` (branche `main`, poussé sur `origin`)
