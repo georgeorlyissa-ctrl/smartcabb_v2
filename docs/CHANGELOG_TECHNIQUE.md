@@ -42,6 +42,49 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (87) — Courses bloquées : reprise chauffeur et clôture admin
+
+- **Commit** : `8b774a1` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix (courses bloquées / corrélation des écrans)
+- **Objectif** : débloquer une course laissée `in_progress` (passager bloqué, chauffeur sur son tableau de bord, admin sans action) et éviter que cela se reproduise.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `components/driver/DriverDashboardNew.tsx` | Carte « Course en cours » permanente avec **Reprendre** et **Clôturer** ; reprise automatique corrigée ; suppression de l'état local quand le serveur ne voit plus de course active |
+| `components/admin/AdminRidesScreen.tsx` | Bouton **Clôturer la course** sur chaque course active (`accepted`, `enroute`, `arrived`, `in_progress`, `started`, `waiting`) |
+| `supabase/functions/make-server-2eb02e52/ride-routes.ts` | Index `driver_active_ride:<driverId>` (créé à l'acceptation et à la création d'une réservation, supprimé à la clôture) ; `/rides/active/:driverId` répare un pointeur perdu et libère un verrou obsolète |
+
+### Description technique
+- **Pourquoi le chauffeur ne voyait plus la course** : le filet de sécurité du dashboard interrogeait `/rides/active/:driverId`, mais lorsque `state.currentRide` contenait déjà la même course, il faisait `return` sans rouvrir la navigation ni afficher d'action. Avec un écran rechargé ou une navigation quittée, le chauffeur restait sur le dashboard sans aucun bouton.
+- **Pourquoi l'admin ne pouvait pas clôturer** : la liste « Gestion des courses » était en lecture seule ; seul le balayage anti-fraude pouvait clôturer automatiquement, sans action manuelle ciblée.
+- **Corrections** :
+  - le dashboard rafraîchit toujours la course depuis le serveur et ne force plus `status: 'accepted'` (une course démarrée reste `in_progress`) ;
+  - une carte ambre « Course en cours » affiche passager, trajet, reste à percevoir et deux actions : **Reprendre la course** / **Clôturer la course** ;
+  - la clôture appelle `POST /rides/complete` avec `actualCost = reste à payer` (ou prix estimé pour une course immédiate) ; le passager passe alors au paiement via son polling ;
+  - l'admin dispose du même bouton sur chaque course active ; la clôture libère le chauffeur, l'index passager et crédite les gains selon la logique existante ;
+  - un index inverse `driver_active_ride:<driverId>` permet de retrouver la course si `driver.activeRideId` a été perdu ; `/rides/active` répare alors la fiche conducteur au lieu de renvoyer `null`.
+- **Corrélation des écrans** : dès que la course est clôturée, le dashboard chauffeur retire sa carte (poll 8 s), l'admin recharge la liste et le passager quitte l'écran de course pour le paiement.
+
+### Impact produit
+- Le chauffeur peut toujours reprendre ou clôturer une course active, même après un rechargement ou un retour au tableau de bord.
+- L'admin peut débloquer une course depuis « Gestion des courses » sans attendre le balayage automatique.
+- Le passager n'est plus enfermé indéfiniment dans « Course en cours ».
+
+### Risques & rollback
+- **Risque** : clôturer une course immédiate sans compteur final utilise le prix estimé ; pour une réservation, le montant est le reste à payer enregistré.
+- **Rollback** : `git revert 8b774a1`, puis redéploiement Vercel + Edge Function.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [x] `npx tsc --noEmit` — pas de nouvelle erreur sur les fichiers modifiés (erreurs historiques `Button`/`Ride`/Deno inchangées)
+- [x] Edge Function redéployée
+- [ ] Clôture de la course bloquée de Carmel Ali depuis l'admin ou le dashboard Ruth Shole
+- [ ] Vérifier que le passager arrive bien sur l'écran de paiement après clôture
+
+---
+
 ## 2026-12-12 (86) — Passager : écran « Page indisponible » (`toFixed`) corrigé
 
 - **Commit** : `b2567dd` (branche `main`, poussé sur `origin`)
