@@ -37,6 +37,14 @@ jobs:
       - name: Build de production
         run: npm run build
 
+      - name: Tests d'autorisation API (OWASP API1/API2/API5)
+        env:
+          TEST_PASSENGER_A_TOKEN: ${{ secrets.TEST_PASSENGER_A_TOKEN }}
+          TEST_PASSENGER_B_TOKEN: ${{ secrets.TEST_PASSENGER_B_TOKEN }}
+          TEST_PASSENGER_A_ID: ${{ secrets.TEST_PASSENGER_A_ID }}
+          TEST_PASSENGER_B_ID: ${{ secrets.TEST_PASSENGER_B_ID }}
+        run: npm run security:auth-tests
+
       - name: Audit des dépendances (rapport)
         run: npm audit --omit=dev || true
 

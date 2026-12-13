@@ -8,6 +8,7 @@
 import { Hono } from "npm:hono";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireAdmin, requireOwnerOrAdmin, requireUser, roleOf } from "./auth-guard.ts";
+import { consumeRateLimit } from "../lib/rate-limit.ts";
 
 const app = new Hono();
 
@@ -181,6 +182,11 @@ app.get("/:passengerId", async (c) => {
     const auth = await requireOwnerOrAdmin(c, passengerId);
     if (!auth.ok) return auth.response;
 
+    const quota = await consumeRateLimit("loyalty_get_hour", passengerId, 120, 3600 * 1000);
+    if (!quota.allowed) {
+      return c.json({ success: false, error: "Trop de consultations. Réessayez plus tard." }, 429);
+    }
+
     const loyalty = await getLoyalty(passengerId);
 
     // Paliers disponibles
@@ -209,6 +215,11 @@ app.post("/redeem", async (c) => {
     if (!passengerId || !points) return c.json({ success: false, error: "passengerId et points requis" }, 400);
     if (roleOf(auth.user) !== "admin" && String(auth.user.id) !== String(passengerId)) {
       return c.json({ success: false, error: "Accès non autorisé" }, 403);
+    }
+
+    const quota = await consumeRateLimit("loyalty_redeem_15m", String(auth.user.id), 10, 15 * 60 * 1000);
+    if (!quota.allowed) {
+      return c.json({ success: false, error: "Trop d'échanges de points. Réessayez dans quelques minutes." }, 429);
     }
 
     const loyalty = await getLoyalty(passengerId);
@@ -276,6 +287,10 @@ app.post("/apply", async (c) => {
 
     const { redeemCode, ridePrice } = await c.req.json();
     if (!redeemCode) return c.json({ success: false, error: "Code requis" }, 400);
+    const quota = await consumeRateLimit("loyalty_apply_15m", String(auth.user.id), 20, 15 * 60 * 1000);
+    if (!quota.allowed) {
+      return c.json({ success: false, error: "Trop de tentatives d'application de code." }, 429);
+    }
     const redeem = await kvGet(`loyalty_redeem:${redeemCode}`);
     if (!redeem || redeem.used) return c.json({ success: false, error: "Code invalide ou déjà utilisé" }, 400);
     if (roleOf(auth.user) !== "admin" && String(auth.user.id) !== String(redeem.passengerId)) {

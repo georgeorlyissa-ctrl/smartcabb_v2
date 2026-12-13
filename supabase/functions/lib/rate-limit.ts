@@ -31,7 +31,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 const KV_TABLE = "kv_store_2eb02e52";
 const WINDOW_MS = 15 * 60 * 1000;
 
-const DEFAULT_GLOBAL_MAX = 0; // désactivé (voir explication CGNAT ci-dessus)
+const DEFAULT_GLOBAL_MAX = 0; // désactivé par défaut (CGNAT + coût KV) ; activable via RATE_LIMIT_GLOBAL_MAX
 const DEFAULT_AUTH_MAX = 10;
 
 function readLimit(name: string, fallback: number): number {

@@ -1370,18 +1370,22 @@ function toMapDrivers(
         ? calculateDistance(pickup.lat, pickup.lng, pos.lat, pos.lng)
         : undefined;
       if (radiusKm !== undefined && distanceKm !== undefined && distanceKm > radiusKm) return null;
-      const fullName = String(d.full_name || d.name || '').trim();
       const driverCategory = d.vehicleCategory || d.vehicle_category ||
         d.vehicle_type || d.vehicleType || d.vehicle?.category || d.vehicle?.type;
+      // 🔒 Confidentialité carte publique : pas de nom réel, position arrondie
+      // (~110 m) et distance arrondie. Le nom exact et la position précise ne
+      // sont révélés qu'après acceptation (route /location/:driverId).
+      const publicLat = Number(pos.lat.toFixed(3));
+      const publicLng = Number(pos.lng.toFixed(3));
       return {
         id: d.id,
-        name: fullName.split(/\s+/)[0] || 'Chauffeur',
+        name: 'Chauffeur',
         rating: d.rating,
         totalRides: d.totalRides || d.total_rides,
         vehicleType: driverCategory,
-        lat: pos.lat,
-        lng: pos.lng,
-        distanceKm,
+        lat: publicLat,
+        lng: publicLng,
+        distanceKm: distanceKm !== undefined ? Number(distanceKm.toFixed(1)) : undefined,
         available: eligibleIds ? eligibleIds.has(String(d.id)) : !driverHasActiveRide(d),
       };
     })

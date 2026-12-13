@@ -1,0 +1,330 @@
+openapi: 3.0.3
+info:
+  title: SmartCabb API (Edge Functions)
+  version: 2.1.0
+  description: |
+    API publique et interne de SmartCabb, servie par la fonction Supabase
+    `make-server-2eb02e52`. Toutes les routes sont préfixées par
+    `/functions/v1/make-server-2eb02e52`.
+
+    Authentification : JWT Supabase (`Authorization: Bearer <access_token>`).
+    Sans session, la clé anon ne donne accès qu'aux routes marquées `public`.
+    Les routes admin exigent en plus `x-admin-2fa` si la 2FA est active.
+
+    Cette spécification est un inventaire de sécurité : elle décrit les
+    contrats réellement exposés, pas une génération automatique.
+servers:
+  - url: https://zaerjqchzqmcxqblkfkg.supabase.co/functions/v1/make-server-2eb02e52
+    description: Production Supabase
+  - url: https://www.smartcabb.com/api
+    description: Proxy Vercel (géocodage uniquement)
+security:
+  - bearerAuth: []
+tags:
+  - name: Public
+  - name: Auth
+  - name: Rides
+  - name: Drivers
+  - name: Reservations
+  - name: Cancellations
+  - name: Loyalty
+  - name: Contact
+  - name: FCM
+  - name: Maps
+  - name: Admin
+  - name: Emergency
+paths:
+  /health:
+    get:
+      tags: [Public]
+      security: []
+      summary: État du service
+      responses:
+        '200': { description: OK }
+  /config/get:
+    get:
+      tags: [Public]
+      security: []
+      summary: Configuration publique (tarifs, flags, messages)
+      responses:
+        '200': { description: Configuration }
+  /auth/signup:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Créer un compte passager (OTP SMS obligatoire)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                email: { type: string, format: email }
+                phone: { type: string }
+                password: { type: string, minLength: 8 }
+                role: { type: string, enum: [passenger, admin] }
+                otpToken: { type: string }
+      responses:
+        '200': { description: Compte créé }
+        '400': { description: Validation / OTP }
+        '403': { description: Création admin interdite sans secret }
+        '429': { description: Trop de tentatives }
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Connexion (rate limit 10 / 15 min par IP + identifiant)
+      responses:
+        '200': { description: Session Supabase }
+        '401': { description: Identifiants invalides }
+        '429': { description: Trop de tentatives }
+  /auth/check-phone-exists:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Vérifier l'existence d'un numéro (réponse générique, quota)
+      responses:
+        '200': { description: "{ exists: boolean }" }
+        '429': { description: Quota atteint }
+  /rides/online-drivers:
+    get:
+      tags: [Public, Rides]
+      security: []
+      summary: Conducteurs en ligne pour la carte publique
+      description: |
+        Données minimisées : nom générique « Chauffeur », position arrondie
+        (~110 m), distance arrondie. La position exacte n'est disponible
+        qu'après acceptation via `/drivers/location/{driverId}`.
+      parameters:
+        - { in: query, name: lat, schema: { type: number } }
+        - { in: query, name: lng, schema: { type: number } }
+        - { in: query, name: radiusKm, schema: { type: number, default: 25 } }
+      responses:
+        '200': { description: Liste des conducteurs }
+  /rides/complete:
+    post:
+      tags: [Rides]
+      summary: Clôturer une course (chauffeur, passager propriétaire ou admin)
+      description: |
+        Le montant final est calculé côté serveur pour un passager. Le chauffeur
+        assigné et l'admin peuvent fournir `actualCost`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rideId]
+              properties:
+                rideId: { type: string, format: uuid }
+                actualCost: { type: number }
+                endLocation: { type: object }
+      responses:
+        '200': { description: Course clôturée }
+        '401': { description: Session requise }
+        '403': { description: Non participant }
+        '404': { description: Course introuvable }
+  /rides/active/{driverId}:
+    get:
+      tags: [Rides, Drivers]
+      summary: Course active d'un chauffeur (propriétaire ou admin)
+      parameters:
+        - { in: path, name: driverId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Course active ou null }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
+  /rides/passenger/{passengerId}/active:
+    get:
+      tags: [Rides]
+      summary: Course active d'un passager (propriétaire ou admin)
+      parameters:
+        - { in: path, name: passengerId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Course active ou null }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
+  /drivers/location/{driverId}:
+    get:
+      tags: [Drivers, Rides]
+      summary: Position GPS exacte du chauffeur (session requise)
+      parameters:
+        - { in: path, name: driverId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "{ location, isOnline }" }
+        '401': { description: Session requise }
+  /drivers/{driverId}/location:
+    post:
+      tags: [Drivers]
+      summary: Mettre à jour la position du chauffeur (propriétaire ou admin)
+      parameters:
+        - { in: path, name: driverId, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                lat: { type: number }
+                lng: { type: number }
+                latitude: { type: number }
+                longitude: { type: number }
+      responses:
+        '200': { description: Position enregistrée }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
+  /reservations/admin/all:
+    get:
+      tags: [Reservations, Admin]
+      summary: Liste paginée des réservations (admin)
+      parameters:
+        - { in: query, name: status, schema: { type: string, default: all } }
+        - { in: query, name: limit, schema: { type: integer, default: 500, maximum: 1000 } }
+        - { in: query, name: offset, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: Réservations + total/limit/offset/hasMore }
+        '401': { description: Admin requis }
+  /reservations/mine/{userId}:
+    get:
+      tags: [Reservations]
+      summary: Notifications de réservation du passager (paginnées)
+      parameters:
+        - { in: path, name: userId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: limit, schema: { type: integer, default: 100, maximum: 500 } }
+        - { in: query, name: offset, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: Notifications paginées }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
+  /reservations/notify-created:
+    post:
+      tags: [Reservations]
+      summary: Accusé de réservation (propriétaire, rate limit 20/h)
+      responses:
+        '200': { description: Accusé enregistré }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
+        '429': { description: Quota atteint }
+  /cancellation/all:
+    get:
+      tags: [Cancellations, Admin]
+      summary: Annulations paginées (admin)
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, default: 200, maximum: 500 } }
+        - { in: query, name: offset, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: Annulations + stats + pagination }
+        '401': { description: Admin requis }
+  /cancellation/passenger/{passengerId}:
+    get:
+      tags: [Cancellations]
+      summary: Annulations d'un passager (propriétaire ou admin, paginées)
+      parameters:
+        - { in: path, name: passengerId, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: limit, schema: { type: integer, default: 200, maximum: 500 } }
+        - { in: query, name: offset, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: Annulations paginées }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
+  /loyalty/{passengerId}:
+    get:
+      tags: [Loyalty]
+      summary: Solde fidélité (propriétaire ou admin, rate limit 120/h)
+      parameters:
+        - { in: path, name: passengerId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Solde, paliers, historique }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
+        '429': { description: Quota atteint }
+  /loyalty/redeem:
+    post:
+      tags: [Loyalty]
+      summary: Échanger des points (propriétaire, 10 / 15 min)
+      responses:
+        '200': { description: Code de réduction }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
+        '429': { description: Quota atteint }
+  /loyalty/apply:
+    post:
+      tags: [Loyalty]
+      summary: Appliquer un code fidélité (propriétaire, 20 / 15 min)
+      responses:
+        '200': { description: Remise calculée serveur }
+        '401': { description: Session requise }
+        '403': { description: Code d'un autre passager }
+        '429': { description: Quota atteint }
+  /contact:
+    post:
+      tags: [Contact]
+      security: []
+      summary: Formulaire public (10 messages / h / IP, 2 000 caractères max)
+      responses:
+        '200': { description: Message enregistré }
+        '400': { description: Validation }
+        '429': { description: Quota atteint }
+  /contact/messages:
+    get:
+      tags: [Contact, Admin]
+      summary: Messages paginés (admin)
+      parameters:
+        - { in: query, name: limit, schema: { type: integer, default: 200, maximum: 500 } }
+        - { in: query, name: offset, schema: { type: integer, default: 0 } }
+      responses:
+        '200': { description: Messages + pagination }
+        '401': { description: Admin requis }
+  /fcm/register-passenger-token:
+    post:
+      tags: [FCM]
+      summary: Enregistrer un jeton push (propriétaire uniquement)
+      responses:
+        '200': { description: Jeton enregistré }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
+  /fcm/get-token/{userId}:
+    get:
+      tags: [FCM, Admin]
+      summary: Lire un jeton push (admin uniquement)
+      responses:
+        '200': { description: Jeton }
+        '401': { description: Admin requis }
+  /maps/search:
+    get:
+      tags: [Maps]
+      security: []
+      summary: Recherche d'adresses (Google/OSM, quota global)
+      responses:
+        '200': { description: Résultats }
+  /maps/directions:
+    get:
+      tags: [Maps]
+      security: []
+      summary: Itinéraire Google/OSRM (quota global)
+      responses:
+        '200': { description: Tracé + étapes }
+  /admin/rides:
+    get:
+      tags: [Admin]
+      summary: Liste des courses (admin + 2FA si active)
+      responses:
+        '200': { description: Courses }
+        '401': { description: Admin requis }
+  /emergency/sos:
+    post:
+      tags: [Emergency]
+      summary: Alerte SOS (session + quotas par utilisateur/IP)
+      responses:
+        '200': { description: Alerte enregistrée }
+        '401': { description: Session requise }
+        '429': { description: Quota atteint }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

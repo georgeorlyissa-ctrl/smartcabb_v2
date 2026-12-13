@@ -16,6 +16,7 @@ import { sendFCMNotification, isFirebaseAdminConfigured } from "./firebase-admin
 import { normalizePhoneNumber } from "./phone-utils.ts";
 import { sendEjSms } from "./ej-sms-core.ts";
 import { requireAdmin, requireOwnerOrAdmin } from "./auth-guard.ts";
+import { consumeRateLimit } from "../lib/rate-limit.ts";
 
 const app = new Hono();
 
@@ -318,16 +319,24 @@ app.get("/admin/all", async (c) => {
     if (!auth.ok) return auth.response;
 
     const status = c.req.query("status") || "all";
-    const limit = Math.min(Number(c.req.query("limit")) || 500, 1000);
+    const limit = Math.min(Math.max(Number(c.req.query("limit")) || 500, 1), 1000);
+    const offset = Math.max(Number(c.req.query("offset")) || 0, 0);
     let q = sbAdmin()
       .from("scheduled_rides")
-      .select("*")
+      .select("*", { count: "exact" })
       .order("created_at", { ascending: true })
-      .limit(limit);
+      .range(offset, offset + limit - 1);
     if (status !== "all") q = q.eq("status", status);
-    const { data, error } = await q;
+    const { data, error, count } = await q;
     if (error) throw new Error(error.message);
-    return c.json({ success: true, rides: data || [] });
+    return c.json({
+      success: true,
+      rides: data || [],
+      total: count ?? (data || []).length,
+      limit,
+      offset,
+      hasMore: (data || []).length === limit,
+    });
   } catch (error) {
     console.error("❌ [RESERVATIONS/ADMIN-ALL] Erreur:", error);
     return c.json({ success: false, error: "Erreur serveur" }, 500);
@@ -628,6 +637,11 @@ app.post("/notify-created", async (c) => {
     const auth = await requireOwnerOrAdmin(c, ride.user_id);
     if (!auth.ok) return auth.response;
 
+    const quota = await consumeRateLimit("reservation_notify_hour", String(auth.user.id), 20, 3600 * 1000);
+    if (!quota.allowed) {
+      return c.json({ success: false, error: "Trop de notifications de réservation. Réessayez plus tard." }, 429);
+    }
+
     const { title, message } = confirmationMessage(ride);
     const notif = await storeUserNotif(ride.user_id, title, message, "created", rideId);
     console.log(`📅 [RESERVATIONS/NOTIFY-CREATED] ${rideId} → accusé persisté`);
@@ -646,7 +660,17 @@ app.get("/mine/:userId", async (c) => {
     if (!auth.ok) return auth.response;
 
     const notifications = await getUserNotifs(userId);
-    return c.json({ success: true, notifications });
+    const limit = Math.min(Math.max(Number(c.req.query("limit")) || 100, 1), 500);
+    const offset = Math.max(Number(c.req.query("offset")) || 0, 0);
+    const page = notifications.slice(offset, offset + limit);
+    return c.json({
+      success: true,
+      notifications: page,
+      total: notifications.length,
+      limit,
+      offset,
+      hasMore: offset + page.length < notifications.length,
+    });
   } catch (error) {
     return c.json({ success: false, error: "Erreur serveur" }, 500);
   }

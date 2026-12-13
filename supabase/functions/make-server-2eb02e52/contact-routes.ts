@@ -92,7 +92,17 @@ app.get("/messages", async (c) => {
     if (!auth.ok) return auth.response;
 
     const messages = await kvGet("contact_messages") || [];
-    return c.json({ success: true, messages });
+    const limit = Math.min(Math.max(Number(c.req.query("limit")) || 200, 1), 500);
+    const offset = Math.max(Number(c.req.query("offset")) || 0, 0);
+    const page = messages.slice(offset, offset + limit);
+    return c.json({
+      success: true,
+      messages: page,
+      total: messages.length,
+      limit,
+      offset,
+      hasMore: offset + page.length < messages.length,
+    });
   } catch (error) {
     console.error("Erreur chargement messages:", error);
     return c.json({ success: false, error: "Erreur serveur", messages: [] }, 500);

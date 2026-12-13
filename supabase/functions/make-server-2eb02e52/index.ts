@@ -63,11 +63,20 @@ const ALLOWED_ORIGINS = new Set([
   "http://localhost:4173",
 ]);
 
+// Origines supplémentaires (staging, previews nommées) via secret Supabase :
+// ALLOWED_CORS_ORIGINS="https://staging.smartcabb.com,https://xxx.vercel.app"
+const EXTRA_ALLOWED_ORIGINS = new Set(
+  (Deno.env.get("ALLOWED_CORS_ORIGINS") || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean),
+);
+
 function isAllowedOrigin(origin: string): boolean {
   if (!origin) return true; // clients natifs / curl : pas de CORS
-  if (ALLOWED_ORIGINS.has(origin)) return true;
-  // Previews Vercel du projet (test avant production).
-  if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) return true;
+  if (ALLOWED_ORIGINS.has(origin) || EXTRA_ALLOWED_ORIGINS.has(origin)) return true;
+  // Uniquement les previews du projet SmartCabb (pas tous les *.vercel.app).
+  if (/^https:\/\/smartcabb[a-z0-9-]*\.vercel\.app$/i.test(origin)) return true;
   return false;
 }
 
@@ -106,6 +115,30 @@ app.options('*', (c) => {
   };
   if (origin && isAllowedOrigin(origin)) headers['Access-Control-Allow-Origin'] = origin;
   return new Response(null, { status: 204, headers });
+});
+
+// ✅ NORMALISATION DES ERREURS 500 — ne jamais renvoyer un message interne
+// (stack, SQL, nom de table, détail Supabase) au client. Les erreurs 4xx
+// restent explicites pour l'utilisateur.
+app.use('*', async (c, next) => {
+  await next();
+  if (c.res.status !== 500) return;
+  const contentType = c.res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) return;
+  try {
+    const body: any = await c.res.clone().json();
+    if (!body || typeof body !== 'object') return;
+    const sanitized: Record<string, any> = {
+      success: false,
+      error: 'Erreur interne du serveur',
+    };
+    if (body.requestId) sanitized.requestId = body.requestId;
+    if (body.code) sanitized.code = body.code;
+    if (body.retry) sanitized.retry = body.retry;
+    return c.json(sanitized, 500);
+  } catch {
+    return c.json({ success: false, error: 'Erreur interne du serveur' }, 500);
+  }
 });
 
 // ============================================

@@ -19,6 +19,13 @@ async function kvGetByPrefix(prefix: string): Promise<any[]> {
   try { const { data } = await kvClient().from(KV_TABLE).select("key, value").like("key", prefix + "%"); return data?.map((d: any) => d.value) ?? []; } catch { return []; }
 }
 
+/** Pagination standard : limit (max 500) + offset. */
+function pageParams(c: any, defaultLimit = 200): { limit: number; offset: number } {
+  const limit = Math.min(Math.max(Number(c.req.query("limit")) || defaultLimit, 1), 500);
+  const offset = Math.max(Number(c.req.query("offset")) || 0, 0);
+  return { limit, offset };
+}
+
 // ============================================
 // GET /all - Récupérer toutes les annulations
 // ============================================
@@ -51,9 +58,15 @@ app.get("/all", async (c) => {
     console.log(`✅ ${allCancellations.length} annulations récupérées`);
     console.log(`📊 Statistiques:`, stats);
     
+    const { limit, offset } = pageParams(c);
+    const page = sortedCancellations.slice(offset, offset + limit);
     return c.json({
       success: true,
-      cancellations: sortedCancellations,
+      cancellations: page,
+      total: sortedCancellations.length,
+      limit,
+      offset,
+      hasMore: offset + page.length < sortedCancellations.length,
       stats
     });
   } catch (error) {
@@ -133,9 +146,18 @@ app.get("/passenger/:passengerId", async (c) => {
         .reduce((sum: number, c: any) => sum + (c.penaltyAmount || 0), 0),
     };
     
+    const { limit, offset } = pageParams(c);
+    const sorted = passengerCancellations.sort((a: any, b: any) =>
+      new Date(b.cancelledAt || 0).getTime() - new Date(a.cancelledAt || 0).getTime()
+    );
+    const page = sorted.slice(offset, offset + limit);
     return c.json({
       success: true,
-      cancellations: passengerCancellations,
+      cancellations: page,
+      total: sorted.length,
+      limit,
+      offset,
+      hasMore: offset + page.length < sorted.length,
       stats
     });
   } catch (error) {
@@ -167,9 +189,18 @@ app.get("/driver/:driverId", async (c) => {
         .reduce((sum: number, c: any) => sum + (c.penaltyAmount || 0), 0),
     };
     
+    const { limit, offset } = pageParams(c);
+    const sorted = driverCancellations.sort((a: any, b: any) =>
+      new Date(b.cancelledAt || 0).getTime() - new Date(a.cancelledAt || 0).getTime()
+    );
+    const page = sorted.slice(offset, offset + limit);
     return c.json({
       success: true,
-      cancellations: driverCancellations,
+      cancellations: page,
+      total: sorted.length,
+      limit,
+      offset,
+      hasMore: offset + page.length < sorted.length,
       stats
     });
   } catch (error) {
