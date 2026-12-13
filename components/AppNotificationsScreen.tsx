@@ -111,10 +111,23 @@ export function getReadIds(target: string): string[] {
   }
 }
 
-export function markAllRead(target: string, ids: string[]): void {
+/** Ajoute des identifiants à la liste des notifications lues (union). */
+export function markReadIds(target: string, ids: string[]): string[] {
   try {
-    localStorage.setItem(readKey(target), JSON.stringify(ids));
-  } catch {}
+    const existing = new Set(getReadIds(target));
+    for (const id of ids) if (id) existing.add(id);
+    // Conserve les 500 derniers identifiants pour éviter une croissance infinie.
+    const merged = Array.from(existing).slice(-500);
+    localStorage.setItem(readKey(target), JSON.stringify(merged));
+    try { window.dispatchEvent(new Event('sc:notif-updated')); } catch {}
+    return merged;
+  } catch {
+    return getReadIds(target);
+  }
+}
+
+export function markAllRead(target: string, ids: string[]): void {
+  markReadIds(target, ids);
 }
 
 /** Fusionne réservations (serveur), locales et annonces — sans doublons, triées */
@@ -205,6 +218,18 @@ export function AppNotificationsScreen({
 }) {
   const [items, setItems] = useState<AppNotification[]>([]);
   const [loading, setLoading] = useState(true);
+  const [readIds, setReadIds] = useState<Set<string>>(() => new Set(getReadIds(target)));
+
+  const markOneRead = useCallback((id: string) => {
+    if (!id) return;
+    const merged = markReadIds(target, [id]);
+    setReadIds(new Set(merged));
+  }, [target]);
+
+  const markEveryRead = useCallback(() => {
+    const merged = markReadIds(target, items.map((n) => n.id));
+    setReadIds(new Set(merged));
+  }, [items, target]);
 
   const fetchInbox = useCallback(async () => {
     try {
@@ -217,12 +242,10 @@ export function AppNotificationsScreen({
       const server: AppNotification[] = uid ? await fetchReservationNotifs(uid) : [];
       const all = mergeNotifs(server, getLocalNotifications(target), broadcasts);
       setItems(all);
-      markAllRead(
-        target,
-        all.map((n: AppNotification) => n.id)
-      );
+      setReadIds(new Set(getReadIds(target)));
     } catch {
       setItems(getLocalNotifications(target));
+      setReadIds(new Set(getReadIds(target)));
     }
     finally {
       setLoading(false);
@@ -240,7 +263,16 @@ export function AppNotificationsScreen({
           <Button variant="ghost" size="icon" onClick={onBack} className="flex-shrink-0">
             <ArrowLeftIcon />
           </Button>
-          <p className="text-base font-bold text-gray-900">{title}</p>
+          <p className="text-base font-bold text-gray-900 flex-1">{title}</p>
+          {items.some((n) => !readIds.has(n.id)) && (
+            <button
+              type="button"
+              onClick={markEveryRead}
+              className="text-xs font-semibold text-blue-600 hover:text-blue-800 px-2 py-1 rounded-lg hover:bg-blue-50"
+            >
+              Tout marquer lu
+            </button>
+          )}
         </div>
       </div>
 
@@ -257,20 +289,60 @@ export function AppNotificationsScreen({
             <p className="text-xs text-gray-400 mt-1">Les annonces SmartCabb apparaîtront ici</p>
           </Card>
         ) : (
-          items.map((n) => (
-            <Card key={n.id} className="p-4">
-              <p className="font-semibold text-gray-900 text-sm">{n.title}</p>
-              <p className="text-sm text-gray-600 mt-1 whitespace-pre-line">{n.message}</p>
-              <p className="text-xs text-gray-400 mt-2">
-                {new Date(n.createdAt).toLocaleString('fr-FR', {
-                  day: '2-digit',
-                  month: 'short',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </p>
-            </Card>
-          ))
+          items.map((n) => {
+            const unread = !readIds.has(n.id);
+            return (
+              <Card
+                key={n.id}
+                onClick={() => markOneRead(n.id)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault();
+                    markOneRead(n.id);
+                  }
+                }}
+                className={`p-4 cursor-pointer transition-colors ${
+                  unread
+                    ? 'bg-blue-50/70 border-blue-200 hover:bg-blue-50'
+                    : 'bg-white hover:bg-gray-50'
+                }`}
+              >
+                <div className="flex items-start gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={`mt-1.5 h-2 w-2 rounded-full flex-shrink-0 ${
+                      unread ? 'bg-blue-500' : 'bg-transparent'
+                    }`}
+                  />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className={`text-sm ${unread ? 'font-bold text-gray-900' : 'font-medium text-gray-700'}`}>
+                        {n.title}
+                      </p>
+                      {unread && (
+                        <span className="text-[10px] font-bold uppercase bg-blue-600 text-white px-1.5 py-0.5 rounded-full">
+                          Nouveau
+                        </span>
+                      )}
+                    </div>
+                    <p className={`text-sm mt-1 whitespace-pre-line ${unread ? 'text-gray-700' : 'text-gray-500'}`}>
+                      {n.message}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-2">
+                      {new Date(n.createdAt).toLocaleString('fr-FR', {
+                        day: '2-digit',
+                        month: 'short',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                </div>
+              </Card>
+            );
+          })
         )}
       </div>
     </div>
