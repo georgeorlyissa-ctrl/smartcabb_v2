@@ -42,6 +42,54 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (90) — App passager bloquée sur une course clôturée depuis le web
+
+- **Commit** : `0304cce` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix (état local Android / réconciliation serveur)
+- **Objectif** : l'app Android restaurait `currentRide` et `currentScreen` depuis le `localStorage` et restait sur « course en cours » alors que la course était terminée côté web/admin.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `pages/PassengerApp.tsx` | Réconciliation au démarrage, au retour au premier plan et toutes les 15 s des écrans de course avec `/rides/passenger/:id/active` puis `/rides/:id` |
+
+### Description technique
+- Les apps Capacitor/WebView conservent `smartcab_current_ride` et
+  `smartcab_current_screen`. Après une clôture web, l'app pouvait rouvrir
+  `ride-in-progress` avec un chrono de 33 h sans jamais interroger le statut
+  serveur (ou avec un ancien bundle qui ne le faisait pas).
+- Nouvel effet de réconciliation dans `PassengerAppContent` :
+  1. si l'écran courant est un écran de course et qu'un `currentRide` local existe,
+     appel à `GET /rides/passenger/:userId/active` ;
+  2. si l'index ne renvoie aucune course, appel direct à `GET /rides/:id` ;
+  3. `completed`/`rated` → mise à jour de la course + écran `payment` ;
+  4. `cancelled`/`no_driver_found`, 400 ou 404 → `setCurrentRide(null)` + retour `map` ;
+  5. course encore active → adoption de la version serveur (statut, prix, adresses).
+- Le contrôle est relancé quand l'app revient au premier plan
+  (`visibilitychange`) et toutes les 15 s. En cas d'erreur réseau, aucune donnée
+  locale n'est supprimée.
+- La clôture met à jour `smartcab_current_ride`/`smartcab_current_screen` via
+  `useAppState`, donc le blocage ne revient pas au prochain lancement.
+
+### Impact produit
+- L'app ne peut plus rester bloquée sur une course terminée depuis le web.
+- Si la course est toujours réellement active, rien n'est supprimé : la version
+  serveur est simplement rechargée.
+- Le retour à la carte est automatique pour une course annulée/inexistante.
+
+### Risques & rollback
+- **Risque** : un réseau momentanément indisponible ne déclenche aucun effacement
+  (le contrôle échoue en silence).
+- **Rollback** : `git revert 0304cce`, redéploiement Vercel.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [ ] Fermer/rouvrir l'app de Carmel Ali : doit passer au paiement ou à la carte
+- [ ] Vérifier qu'une course réellement en cours n'est pas fermée par le contrôle
+
+---
+
 ## 2026-12-12 (89) — Sécurité OWASP : priorités P1 et P2
 
 - **Commit** : `e414ca1` (branche `main`, poussé sur `origin`)
