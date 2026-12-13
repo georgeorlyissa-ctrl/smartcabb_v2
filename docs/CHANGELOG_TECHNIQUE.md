@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-12 (87) — Courses bloquées : reprise chauffeur et clôture admin
 
-- **Commits** : `8b774a1`, `1b6bbc2` (branche `main`, poussés sur `origin`)
+- **Commits** : `8b774a1`, `1b6bbc2`, `7efb617` (branche `main`, poussés sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : fix (courses bloquées / corrélation des écrans)
 - **Objectif** : débloquer une course laissée `in_progress` (passager bloqué, chauffeur sur son tableau de bord, admin sans action) et éviter que cela se reproduise.
@@ -53,7 +53,8 @@ Assez de détail pour comprendre le code sans le relire.>
 | Fichier | Nature du changement |
 |---|---|
 | `components/driver/DriverDashboardNew.tsx` | Carte « Course en cours » permanente avec **Reprendre** et **Clôturer** ; reprise automatique corrigée ; suppression de l'état local quand le serveur ne voit plus de course active |
-| `components/admin/AdminRidesScreen.tsx` | Bouton **Clôturer la course** sur chaque course active (`accepted`, `enroute`, `arrived`, `in_progress`, `started`, `waiting`) |
+| `components/admin/AdminRidesScreen.tsx` | Bouton **Clôturer la course** sur chaque course active (`accepted`, `enroute`, `arrived`, `in_progress`, `started`, `waiting`) ; courses actives toujours en tête de liste |
+| `components/admin/AdminDashboard.tsx` | Bouton **Gérer / clôturer** dans le bloc « Courses en cours » |
 | `supabase/functions/make-server-2eb02e52/ride-routes.ts` | Index `driver_active_ride:<driverId>` (créé à l'acceptation et à la création d'une réservation, supprimé à la clôture) ; `/rides/active/:driverId` répare un pointeur perdu et libère un verrou obsolète |
 
 ### Description technique
