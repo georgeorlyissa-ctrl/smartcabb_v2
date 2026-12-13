@@ -217,7 +217,7 @@ export function LiveTrackingScreen() {
 
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
-      <div className="bg-white shadow-sm border-b border-gray-200 p-4">
+      <div className="bg-white shadow-sm border-b border-gray-200 p-4 pt-safe">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold text-gray-900">Course en cours</h1>

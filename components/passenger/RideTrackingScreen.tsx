@@ -225,7 +225,8 @@ Contact : ${currentRide.driver?.phone}`;
         <motion.div
           initial={{ y: -100 }}
           animate={{ y: 0 }}
-          className="absolute top-4 left-4 right-4"
+          className="absolute left-4 right-4"
+          style={{ top: 'calc(1rem + var(--app-safe-top))' }}
         >
           <Card className="p-4 shadow-lg">
             <div className="flex items-center space-x-3">

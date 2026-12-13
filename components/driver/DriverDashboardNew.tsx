@@ -992,7 +992,7 @@ export function DriverDashboardNew() {
   return (
     <div className="min-h-screen bg-gray-50 pb-20">
       {/* Header */}
-      <div className="bg-gradient-to-r from-primary to-primary-dark text-white px-4 py-6">
+      <div className="bg-gradient-to-r from-primary to-primary-dark text-white px-4 py-6 pt-safe">
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <div

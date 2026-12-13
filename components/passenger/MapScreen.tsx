@@ -229,7 +229,7 @@ export function MapScreen() {
     <div className="h-[100dvh] w-full flex flex-col bg-white relative">
 
       {/* ========== HEADER ========== */}
-      <div className="absolute top-0 left-0 right-0 z-[1000] bg-white shadow-md">
+      <div className="absolute top-0 left-0 right-0 z-[1000] bg-white shadow-md pt-safe">
         <div className="flex items-center justify-between px-3 py-2.5 gap-1.5">
 
           {/* Menu gauche */}

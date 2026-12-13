@@ -685,9 +685,14 @@ body { min-width: 320px; }
      .pb-safe-page   → dernier bloc d'une page défilante
      .pb-safe-dialog → boîte de dialogue défilante */
 :root {
+  --app-safe-top: env(safe-area-inset-top, 0px);
   --app-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 html.cap-apk {
+  /* Android WebView : env(safe-area-inset-top) vaut souvent 0 alors que la
+     barre d'état système recouvre le haut de l'écran. Réserve suffisante pour
+     l'heure, la batterie et les icônes réseau. */
+  --app-safe-top: max(28px, env(safe-area-inset-top, 0px));
   --app-safe-bottom: 32px;
 }
 
@@ -704,7 +709,7 @@ html.cap-apk {
   padding-bottom: max(1.5rem, var(--app-safe-bottom)) !important;
 }
 .pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--app-safe-top) !important;
 }
 
 /* Filet de sécurité : le dernier bloc d'un écran plein hauteur ne finit

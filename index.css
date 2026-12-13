@@ -8264,5 +8264,5 @@ input[type="email"], input[type="password"], input[type="text"], input[type="tel
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 .pt-safe {
-  padding-top: env(safe-area-inset-top, 0px);
+  padding-top: var(--app-safe-top, env(safe-area-inset-top, 0px)) !important;
 }

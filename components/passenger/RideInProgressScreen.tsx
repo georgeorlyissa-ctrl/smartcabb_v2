@@ -501,7 +501,7 @@ export function RideInProgressScreen() {
       </div>
 
       {/* 📱 HEADER TRANSPARENT — ✅ TRADUIT */}
-      <div className="absolute top-0 left-0 right-0 z-30">
+      <div className="absolute top-0 left-0 right-0 z-30 pt-safe">
         <div className="bg-gradient-to-b from-black/60 to-transparent backdrop-blur-sm">
           <div className="p-3">
             <div className="flex items-center justify-between">
