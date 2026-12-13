@@ -1524,9 +1524,14 @@ export function AdminDashboard() {
               <Card className="p-6">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg">Courses en cours</h3>
-                  <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full">
-                    {activeRides} actives
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="bg-green-100 text-green-800 text-xs px-2 py-1 rounded-full">
+                      {activeRides} actives
+                    </span>
+                    <Button size="sm" variant="outline" onClick={() => setCurrentScreen('admin-rides')}>
+                      Gérer / clôturer
+                    </Button>
+                  </div>
                 </div>
                 <div className="space-y-4">
                   {rides.filter(r => r.status === 'started' || r.status === 'in_progress').slice(0, 3).map((ride) => (
