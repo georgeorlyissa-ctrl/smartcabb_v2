@@ -3149,6 +3149,22 @@ app.post("/complete", async (c) => {
     ]);
     if (!completeAuth.ok) return completeAuth.response;
 
+    // 🔒 Le montant final ne doit pas être choisi librement par le passager.
+    // Seuls le chauffeur assigné et l'admin peuvent l'envoyer ; sinon on
+    // calcule le montant enregistré (reste à payer d'une réservation ou prix
+    // estimé/final de la course).
+    const requesterId = String(completeAuth.user?.id || '');
+    const requesterRole = roleOf(completeAuth.user);
+    const assignedDriverId = String(ride.driverId || ride.driver_id || body.driverId || '');
+    if (requesterRole !== 'admin' && requesterId !== assignedDriverId) {
+      const scheduled = Number(ride.scheduledTotalPrice) || 0;
+      if (scheduled > 0) {
+        actualCost = Math.max(0, scheduled - (Number(ride.scheduledDepositPaid) || 0));
+      } else {
+        actualCost = Number(ride.actualPrice || ride.finalPrice || ride.totalPrice || ride.estimatedPrice || 0);
+      }
+    }
+
     // ✅ FIX : éviter le double incrément si la course est déjà 'completed'/'rated'
     const alreadyCompleted = ride.status === 'completed' || ride.status === 'rated';
     const effectiveDriverId = ride.driverId || body.driverId || null;
@@ -3270,6 +3286,22 @@ app.post("/complete", async (c) => {
     if (!alreadyCompleted) {
       ride.status      = 'completed';
       ride.completedAt = new Date().toISOString();
+      // Durée/distance finales : le passager en a besoin pour son résumé et
+      // son écran de paiement. Avant, `/complete` ignorait ces champs et
+      // certains écrans passagers attendaient indéfiniment `duration`.
+      const finalDuration = Number(ride.billingElapsedTime)
+        || Number(body.duration)
+        || Number(ride.duration)
+        || 0;
+      const finalDistance = Number(body.distance)
+        || Number(ride.actualDistance)
+        || Number(ride.distance)
+        || 0;
+      ride.duration = finalDuration;
+      ride.actualDuration = finalDuration;
+      ride.billingElapsedTime = finalDuration;
+      ride.distance = finalDistance;
+      ride.actualDistance = finalDistance;
       const scheduledTotal = Number(ride.scheduledTotalPrice) || 0;
       if (scheduledTotal > 0) {
         // 📌 RÉSERVATION : le prix est fixé à la commande et l'acompte (50 %) a
@@ -3336,7 +3368,7 @@ app.post("/:id/complete", async (c) => {
     const body = await c.req.json();
     const { driverId } = body;
     // ✅ FIX : accepter actualCost OU totalCost OU finalPrice
-    const actualCost: number | undefined =
+    let actualCost: number | undefined =
       body.actualCost ?? body.totalCost ?? body.finalPrice ?? undefined;
 
     if (!isValidUUID(rideId)) {
@@ -3353,6 +3385,17 @@ app.post("/:id/complete", async (c) => {
       ride.passengerId || ride.passenger_id || body.passengerId,
     ]);
     if (!completeAuth.ok) return completeAuth.response;
+
+    // 🔒 Même règle que /complete : le passager ne fixe pas librement le prix.
+    const altRequesterId = String(completeAuth.user?.id || '');
+    const altRequesterRole = roleOf(completeAuth.user);
+    const altDriverId = String(ride.driverId || ride.driver_id || driverId || '');
+    if (altRequesterRole !== 'admin' && altRequesterId !== altDriverId) {
+      const scheduled = Number(ride.scheduledTotalPrice) || 0;
+      actualCost = scheduled > 0
+        ? Math.max(0, scheduled - (Number(ride.scheduledDepositPaid) || 0))
+        : Number(ride.actualPrice || ride.finalPrice || ride.totalPrice || ride.estimatedPrice || 0);
+    }
 
     // ✅ FIX : éviter le double incrément si la course est déjà 'completed'/'rated'
     const alreadyCompleted = ride.status === 'completed' || ride.status === 'rated';
@@ -3436,6 +3479,22 @@ app.post("/:id/complete", async (c) => {
     if (!alreadyCompleted) {
       ride.status      = 'completed';
       ride.completedAt = new Date().toISOString();
+      // Durée/distance finales : le passager en a besoin pour son résumé et
+      // son écran de paiement. Avant, `/complete` ignorait ces champs et
+      // certains écrans passagers attendaient indéfiniment `duration`.
+      const finalDuration = Number(ride.billingElapsedTime)
+        || Number(body.duration)
+        || Number(ride.duration)
+        || 0;
+      const finalDistance = Number(body.distance)
+        || Number(ride.actualDistance)
+        || Number(ride.distance)
+        || 0;
+      ride.duration = finalDuration;
+      ride.actualDuration = finalDuration;
+      ride.billingElapsedTime = finalDuration;
+      ride.distance = finalDistance;
+      ride.actualDistance = finalDistance;
       const scheduledTotal = Number(ride.scheduledTotalPrice) || 0;
       if (scheduledTotal > 0) {
         // 📌 RÉSERVATION : le prix est fixé à la commande et l'acompte (50 %) a

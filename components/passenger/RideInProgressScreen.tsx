@@ -99,6 +99,7 @@ export function RideInProgressScreen() {
   const [showRatingDialog, setShowRatingDialog] = useState(false);
   const [showIncidentModal, setShowIncidentModal] = useState(false);
   const [rideCompleted, setRideCompleted] = useState(false);
+  const [closingPassengerRide, setClosingPassengerRide] = useState(false);
   const [timeOfDay, setTimeOfDay] = useState<'jour' | 'nuit'>(getTimeOfDay());
 
   // États pour le compteur de facturation synchronisé
@@ -412,7 +413,6 @@ export function RideInProgressScreen() {
     return `${mins}min ${secs}s`;
   };
 
-  // ─── PARTAGE COURSE (style Yango : détails + lien suivi + lien appli) ──
   const handleShareRide = async () => {
     const firstName = state.currentUser?.name?.split(' ')[0] || 'Je';
     const price = (currentCost || currentRide.estimatedPrice || 0).toLocaleString();
@@ -433,6 +433,48 @@ export function RideInProgressScreen() {
   // 🚦 Une course déjà commencée ne peut plus être annulée (ni par le passager,
   // ni par le chauffeur). Le bouton a été retiré de l'écran ; le backend refuse
   // aussi toute demande d'annulation sur une course `in_progress`.
+
+  // 🚑 Filet de sécurité : si le chauffeur/admin a clôturé la course mais que
+  // l'écran ne reçoit pas le statut (réseau, ancien bundle), le passager peut
+  // confirmer lui-même la fin. Le backend calcule le montant (jamais le client).
+  const canPassengerClose = currentRide.status === 'in_progress'
+    && !rideCompleted
+    && (meterState === 'stopped' || elapsedTime >= 2 * 3600);
+
+  const handlePassengerClose = async () => {
+    if (!currentRide?.id || closingPassengerRide) return;
+    if (!window.confirm(
+      'Confirmer que la course est terminée ?\n\nLe chauffeur et l’admin seront libérés, et vous passerez au paiement.',
+    )) return;
+
+    setClosingPassengerRide(true);
+    try {
+      const response = await fetch(
+        `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/rides/complete`,
+        {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            rideId: currentRide.id,
+            passengerId: state.currentUser?.id,
+          }),
+        },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || `Erreur ${response.status}`);
+      }
+      setRideCompleted(true);
+      if (updateRide) updateRide(currentRide.id, data.ride || { status: 'completed' });
+      toast.success('Course clôturée — passage au paiement');
+      setCurrentScreen('payment');
+    } catch (error) {
+      console.error('❌ Clôture passager:', error);
+      toast.error(error instanceof Error ? error.message : 'Impossible de clôturer la course');
+    } finally {
+      setClosingPassengerRide(false);
+    }
+  };
 
   return (
     <div className="h-[100dvh] w-full flex flex-col bg-gray-900 relative overflow-hidden">
@@ -757,6 +799,19 @@ export function RideInProgressScreen() {
                     </div>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {canPassengerClose && (
+              <div className="px-4 pb-4">
+                <button
+                  type="button"
+                  onClick={handlePassengerClose}
+                  disabled={closingPassengerRide}
+                  className="w-full rounded-xl border border-red-300 bg-red-50 py-3 text-sm font-semibold text-red-700 disabled:opacity-60"
+                >
+                  {closingPassengerRide ? 'Clôture en cours…' : 'La course est terminée ? Clôturer'}
+                </button>
               </div>
             )}
           </div>

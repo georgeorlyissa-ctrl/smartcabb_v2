@@ -136,15 +136,14 @@ export function LiveTrackingScreen() {
               status: data.ride.status
             });
             
-            // 🔥 NE PAS PASSER À PAYMENTSCREEN SI DURATION EST À 0
-            // Le backend n'a probablement pas encore fini de sauvegarder
+            // ✅ Ne jamais bloquer indéfiniment si l'ancien backend n'a pas
+            // enregistré `duration` : le backend remplit désormais la durée à
+            // la clôture, mais on doit aussi débloquer les courses historiques.
             if (backendDuration === 0) {
-              console.warn('⚠️ Duration à 0, on attend le prochain polling...');
-              setWaitingForFinalData(true); // 🆕 Indiquer qu'on attend les données finales
-              return; // ❌ Ne pas passer au paiement, attendre le prochain cycle
+              console.warn('⚠️ Duration absente — passage au paiement avec 0');
             }
-            
-            // ✅ Duration disponible, on peut passer au paiement
+
+            // ✅ On passe au paiement avec la durée disponible
             if (updateRide) {
               updateRide(currentRide.id, {
                 status: 'completed',
