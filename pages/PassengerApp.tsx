@@ -312,6 +312,107 @@ function PassengerAppContent() {
     }
   }, [screenToShow, user?.name, user?.email, state.currentRide, state.pickup, state.destination, setCurrentScreen]);
 
+  // ✅ RÉCONCILIATION AU DÉMARRAGE / RETOUR D'APP
+  // L'app Android restaure `currentRide` et `currentScreen` depuis le
+  // localStorage. Si la course a été clôturée depuis le web/admin, l'écran
+  // restait bloqué sur « course en cours » avec un chrono de 33 h. On vérifie
+  // toujours l'état serveur avant de garder un écran de course.
+  useEffect(() => {
+    const rideScreens = [
+      'ride', 'driver-found', 'tracking', 'ride-tracking',
+      'live-tracking', 'ride-in-progress', 'driver-approaching', 'searching-drivers',
+    ];
+    if (!user?.id || !rideScreens.includes(currentScreen)) return;
+    const localRide = state.currentRide;
+    if (!localRide?.id) {
+      setCurrentScreen('map');
+      return;
+    }
+
+    let cancelled = false;
+    const clearAndGoHome = () => {
+      if (cancelled) return;
+      setCurrentRide(null);
+      setCurrentScreen('map');
+    };
+
+    const verify = async () => {
+      try {
+        const headers = { Authorization: `Bearer ${publicAnonKey}` };
+        // 1) Index serveur « course active du passager ».
+        const activeRes = await fetch(
+          `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/rides/passenger/${user.id}/active`,
+          { headers },
+        ).catch(() => null);
+
+        if (activeRes?.ok) {
+          const activeJson = await activeRes.json().catch(() => null);
+          if (!cancelled && activeJson?.success) {
+            const activeRide = activeJson.ride;
+            if (activeRide?.id) {
+              setCurrentRide(activeRide);
+              return; // course réellement active
+            }
+          }
+        }
+
+        // 2) Vérification directe de la course locale (filet de sécurité si
+        //    l'index passager manque).
+        let directRes: Response | null = null;
+        try {
+          directRes = await fetch(
+            `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/rides/${localRide.id}`,
+            { headers },
+          );
+        } catch {
+          return; // réseau instable : on ne supprime rien
+        }
+
+        if (!directRes.ok) {
+          // 404/400 : la course locale n'existe plus ou l'ID est invalide.
+          if ([400, 404].includes(directRes.status)) clearAndGoHome();
+          return;
+        }
+
+        const directJson = await directRes.json().catch(() => null);
+        const serverRide = directJson?.ride || null;
+        if (!serverRide) {
+          clearAndGoHome();
+          return;
+        }
+
+        const status = String(serverRide.status || '');
+        if (status === 'completed' || status === 'rated') {
+          if (cancelled) return;
+          setCurrentRide(serverRide);
+          setCurrentScreen('payment');
+          return;
+        }
+        if (['cancelled', 'no_driver_found'].includes(status)) {
+          clearAndGoHome();
+          return;
+        }
+        if (['accepted', 'enroute', 'arrived', 'in_progress', 'started', 'waiting'].includes(status)) {
+          setCurrentRide(serverRide);
+        }
+      } catch {
+        // Ne jamais bloquer l'app à cause d'un contrôle de cohérence
+      }
+    };
+
+    void verify();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void verify();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    const interval = window.setInterval(verify, 15_000);
+    return () => {
+      cancelled = true;
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(interval);
+    };
+  }, [user?.id, currentScreen, state.currentRide?.id, setCurrentRide, setCurrentScreen]);
+
   // ✅ useEffect APRÈS tous les useMemo — ordre des hooks toujours respecté
   useEffect(() => {
     console.log('🚀 PassengerApp monté - currentScreen:', currentScreen, 'location:', location.pathname);
