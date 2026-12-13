@@ -42,6 +42,53 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (88) — Passager bloqué après clôture : durée, paiement et clôture de secours
+
+- **Commits** : `0ce8b7d`, `c549570` (branche `main`, poussés sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix (clôture de course / corrélation passager)
+- **Objectif** : après une clôture chauffeur/admin, le passager restait sur « course en direct » au lieu de passer au paiement. Lui donner aussi une sortie manuelle si son écran ne reçoit pas le statut.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/functions/make-server-2eb02e52/ride-routes.ts` | `/complete` et `/:id/complete` enregistrent `duration`, `actualDuration`, `billingElapsedTime`, `distance`, `actualDistance` ; le passager ne peut plus fixer librement le montant final |
+| `components/passenger/LiveTrackingScreen.tsx` | Suppression de l'attente infinie quand `duration = 0` ; bouton **« La course est terminée ? Clôturer »** |
+| `components/passenger/RideInProgressScreen.tsx` | Même bouton de secours (si chrono arrêté ou course > 2 h) et clôture directe vers le paiement |
+
+### Description technique
+- **Cause du blocage** : `/rides/complete` passait le statut à `completed` mais ignorait `duration` et `distance` envoyés par le chauffeur. `LiveTrackingScreen` faisait :
+  ```js
+  if (backendDuration === 0) { setWaitingForFinalData(true); return; }
+  ```
+  et attendait indéfiniment un prochain polling qui ne remplissait jamais la durée.
+- **Correctifs backend** :
+  - la durée finale est calculée depuis `billingElapsedTime` (compteur réellement synchronisé), puis `body.duration`, puis la durée existante ;
+  - `distance`/`actualDistance` sont enregistrées ;
+  - `actualCost` envoyé par un passager est ignoré : le backend calcule le reste à payer d'une réservation ou le prix final/estimé. Seuls le chauffeur assigné et l'admin peuvent envoyer un montant.
+- **Correctifs passager** :
+  - `LiveTrackingScreen` ne bloque plus si `duration` vaut 0 : il passe au paiement avec les données disponibles ;
+  - bouton de secours visible sur les deux écrans de course en direct pour confirmer la fin si le statut n'arrive pas (réseau, ancien bundle, doublon de course) ;
+  - après clôture, `updateRide` local + `setCurrentScreen('payment')`.
+
+### Impact produit
+- Le passager quitte l'écran « course en direct » dès que la course est `completed`, même sans durée synchronisée.
+- Il dispose d'une issue manuelle si son écran est resté bloqué.
+- Le chauffeur et l'admin sont libérés dans tous les cas.
+- Le montant final reste contrôlé côté serveur.
+
+### Risques & rollback
+- **Risque** : le bouton passager est volontairement limité aux courses `in_progress` et après chrono arrêté ou 2 h ; un clic demande confirmation.
+- **Rollback** : `git revert 0ce8b7d c549570`, redéploiement Vercel + Edge Function.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [x] Edge Function redéployée
+- [ ] Recharger l'app passager de Carmel Ali : doit passer au paiement ou afficher le bouton de clôture
+- [ ] Vérifier le résumé passager (durée/distance non nulles)
+
+---
+
 ## 2026-12-12 (87) — Courses bloquées : reprise chauffeur et clôture admin
 
 - **Commits** : `8b774a1`, `1b6bbc2`, `7efb617` (branche `main`, poussés sur `origin`)
