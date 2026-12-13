@@ -97,15 +97,19 @@ export function AdminRidesScreen({ onBack }: { onBack?: () => void }) {
 
   const filteredRides = useMemo(() => {
     const q = search.toLowerCase();
-    return rides
+    const filtered = rides
       .filter((r) => statusFilter === 'all' || r.status === statusFilter)
       .filter((r) => !q ||
         (r.passengerName || '').toLowerCase().includes(q) ||
         (r.driverName || '').toLowerCase().includes(q) ||
         (r.pickup_address || r.pickup?.address || '').toLowerCase().includes(q) ||
         (r.dropoff_address || r.destination?.address || '').toLowerCase().includes(q))
-      .sort((a, b) => tsOf(b) - tsOf(a))
-      .slice(0, 200);
+      .sort((a, b) => tsOf(b) - tsOf(a));
+    // Les courses encore actives (donc clôturables) restent toujours visibles,
+    // même si l'historique du jour est très long.
+    const active = filtered.filter((r) => CLOSABLE.includes(r.status));
+    const recent = filtered.filter((r) => !CLOSABLE.includes(r.status)).slice(0, 200);
+    return [...active, ...recent];
   }, [rides, statusFilter, search]);
 
   const filteredReservations = useMemo(() => {
