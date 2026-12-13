@@ -42,6 +42,64 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (89) — Sécurité OWASP : priorités P1 et P2
+
+- **Commit** : `e414ca1` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security
+- **Objectif** : traiter le plan de remédiation P1 (« cette semaine ») et P2 (« ce mois ») du rapport OWASP API Top 10.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/functions/make-server-2eb02e52/index.ts` | CORS limité aux domaines SmartCabb + previews du projet (`ALLOWED_CORS_ORIGINS` pour les extras) ; normalisation globale des réponses 500 |
+| `supabase/functions/make-server-2eb02e52/ride-routes.ts` | Carte publique : noms génériques « Chauffeur », positions arrondies (~110 m), distances arrondies |
+| `supabase/functions/make-server-2eb02e52/contact-routes.ts` | Pagination `limit`/`offset` des messages admin |
+| `supabase/functions/make-server-2eb02e52/cancellation-routes.ts` | Pagination `limit`/`offset` des annulations (admin, passager, chauffeur) |
+| `supabase/functions/make-server-2eb02e52/reservation-routes.ts` | Pagination admin (`offset`, total) et `mine` ; quota 20/h sur `notify-created` |
+| `supabase/functions/make-server-2eb02e52/loyalty-routes.ts` | Quotas lecture 120/h, redeem 10/15 min, apply 20/15 min |
+| `scripts/security-auth-tests.mjs` | Tests CI : routes sans session, CORS, minimisation carte ; tests A/B si secrets fournis |
+| `.github/workflows/ci.yml` | Exécution des tests d'autorisation à chaque push |
+| `.github/workflows/dast-active.yml` | Scan ZAP actif manuel sur staging avec en-tête d'authentification |
+| `docs/api/openapi.yaml` | Spécification OpenAPI 3.0 des routes principales |
+| `docs/api/API_INVENTORY.md` | Inventaire versionné : auth, quotas, pagination par groupe |
+| `docs/security/OWASP_REVIEW_PLAN.md` | Plan trimestriel + checklist API1–API10 + comptes de test |
+| `docs/security/OWASP_MAPPING.md` | Statuts mis à jour après remédiation |
+| `package.json` | Script `security:auth-tests` |
+
+### Description technique
+- **P1 — Politique de mot de passe / rôles** : déjà en place côté serveur (8 caractères minimum, lettre + chiffre, rôles `passenger`/`admin` uniquement, secret admin pour créer un admin). Vérifié et documenté.
+- **P1 — Rate limits** : `check-phone-exists`, contact, OTP, SMS, SOS, création de course étaient déjà limités ; ajout des quotas réservations et fidélité. Le limiteur global reste configurable (`RATE_LIMIT_GLOBAL_MAX`) mais désactivé par défaut à cause du CGNAT et du coût KV.
+- **P1 — Pagination** : `limit` (max 500/1000) et `offset` sur contact, annulations, réservations admin et notifications passager. Les statistiques restent calculées sur l'ensemble des données.
+- **P1 — Carte publique** : `toMapDrivers` ne renvoie plus le prénom réel ni les coordonnées exactes ; l'identifiant, la catégorie, la note et la disponibilité restent disponibles. La position exacte reste réservée aux participants après acceptation (`/drivers/location/:id`).
+- **P1 — Erreurs** : un middleware transforme toute réponse 500 JSON en `{ success:false, error:"Erreur interne du serveur" }`, en conservant `requestId`/`code`. Les 4xx restent explicites.
+- **P1 — CORS** : `*.vercel.app` n'est plus accepté globalement ; seuls les hôtes `smartcabb*.vercel.app` et les origines du secret `ALLOWED_CORS_ORIGINS` passent.
+- **P2 — OpenAPI/inventaire** : `docs/api/openapi.yaml` + `docs/api/API_INVENTORY.md`.
+- **P2 — Tests à deux comptes** : `scripts/security-auth-tests.mjs` vérifie 8 routes sans session (401/403), le CORS, la minimisation de la carte, puis les accès A→B si `TEST_PASSENGER_A_TOKEN`/`B_TOKEN`/`A_ID`/`B_ID` sont configurés. Sans secrets, les tests non authentifiés restent bloquants.
+- **P2 — ZAP actif** : workflow manuel `dast-active.yml`, refuse explicitement la production, cible staging + `ZAP_AUTH_HEADER`.
+- **P2 — Revue trimestrielle** : plan et checklist dans `OWASP_REVIEW_PLAN.md`, prochaine revue mars 2027.
+
+### Impact produit
+- La carte passager reste fonctionnelle mais ne révèle plus l'identité ni l'adresse exacte des chauffeurs avant acceptation.
+- Les listes admin sont paginées, ce qui réduit la charge et les fuites massives en cas d'erreur.
+- Les erreurs serveur ne divulguent plus de détails internes.
+- La CI détecte immédiatement une régression d'autorisation sur les routes critiques.
+
+### Risques & rollback
+- **Risque** : la pagination par défaut (200/500) peut masquer des éléments anciens dans les écrans admin qui ne demandent pas encore `offset`. Les données restent accessibles via `?limit=&offset=`.
+- **Risque** : les positions arrondies à ~110 m peuvent décaler légèrement les voitures sur la carte avant acceptation (volontaire).
+- **Rollback** : `git revert e414ca1` puis redéploiement Vercel + Edge Function.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [x] `npm run security:auth-tests` — 12/12 tests non authentifiés OK, carte minimisée, CORS refusé
+- [x] Edge Function redéployée
+- [x] CORS testé : origine SmartCabb acceptée, preview SmartCabb acceptée, `evil.example` refusée
+- [ ] Configurer les secrets CI A/B pour activer les tests inter-comptes
+- [ ] Lancer le workflow ZAP actif sur staging
+
+---
+
 ## 2026-12-12 (88) — Passager bloqué après clôture : durée, paiement et clôture de secours
 
 - **Commits** : `0ce8b7d`, `c549570` (branche `main`, poussés sur `origin`)

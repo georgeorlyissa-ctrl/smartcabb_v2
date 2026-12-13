@@ -190,7 +190,7 @@ paths:
   /reservations/mine/{userId}:
     get:
       tags: [Reservations]
-      summary: Notifications de réservation du passager (paginnées)
+      summary: Notifications de réservation du passager (paginées)
       parameters:
         - { in: path, name: userId, required: true, schema: { type: string, format: uuid } }
         - { in: query, name: limit, schema: { type: integer, default: 100, maximum: 500 } }
