@@ -42,6 +42,44 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (91) — Notifications : distinction lu / non lu (passagers et chauffeurs)
+
+- **Commit** : `d93ee84` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : feat / UX
+- **Objectif** : les notifications étaient toutes marquées lues dès l'ouverture de la boîte de réception. Le passager et le chauffeur ne pouvaient pas distinguer une annonce nouvelle d'une annonce déjà consultée.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `components/AppNotificationsScreen.tsx` | État lu/non lu conservé, badge « Nouveau », fond bleu, point bleu, clic pour marquer lu, bouton « Tout marquer lu » |
+
+### Description technique
+- `markReadIds(target, ids)` ajoute les identifiants au lieu de remplacer toute la liste ; conserve les 500 derniers et diffuse `sc:notif-updated` pour rafraîchir la pastille de la cloche.
+- À l'ouverture, la boîte **ne marque plus tout comme lu**.
+- Chaque carte :
+  - non lue : fond bleu clair, point bleu, titre gras, badge **Nouveau** ;
+  - lue : fond blanc, texte grisé.
+- Un clic (ou Entrée/Espace) marque la notification lue et met à jour la pastille.
+- Bouton **« Tout marquer lu »** disponible si au moins une notification est non lue.
+- Fonctionne identiquement pour `target="passengers"` et `target="drivers"` (même composant).
+
+### Impact produit
+- Les nouvelles annonces sont immédiatement identifiables.
+- La pastille de cloche reste cohérente : elle ne disparaît qu'après lecture individuelle ou « Tout marquer lu ».
+- L'état est local à l'appareil (comme avant), donc pas de synchronisation multi-appareils.
+
+### Risques & rollback
+- **Risque** : l'état lu/non lu reste local au navigateur/appareil ; un autre appareil peut afficher à nouveau la notification comme non lue.
+- **Rollback** : `git revert <commit>`.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [ ] Ouvrir la boîte côté passager et chauffeur : vérifier le badge, le clic et « Tout marquer lu »
+- [ ] Vérifier que la pastille de cloche se met à jour sans rechargement
+
+---
+
 ## 2026-12-12 (90) — App passager bloquée sur une course clôturée depuis le web
 
 - **Commit** : `0304cce` (branche `main`, poussé sur `origin`)
