@@ -1,10 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAppState } from '../../hooks/useAppState';
 import { Button } from '../ui/button';
 import { MapView } from '../MapView';
 import { RideCompletionSummaryDialog } from '../RideCompletionSummaryDialog';
 import { PreciseGPSTracker } from '../../lib/precise-gps';
-import { stopAllNotifications } from '../../lib/notification-sound';
+import { stopAllNotifications, preloadVoices, primeSpeechSynthesis, speakNavigationInstruction, stopNavigationVoice } from '../../lib/notification-sound';
 
 import { getCommissionRateForRide, calculateCommission, calculateDriverEarnings, calculateRideMeterCost } from '../../lib/pricing';
 import * as GoogleMapsService from '../../lib/google-maps-service';
@@ -130,6 +130,9 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
   const [showCompletionDialog, setShowCompletionDialog] = useState(false);
   const [isStarting, setIsStarting]           = useState(false);
   const [isCompleting, setIsCompleting]       = useState(false);
+  const [voiceEnabled, setVoiceEnabled]       = useState(() => {
+    try { return localStorage.getItem('smartcabb_nav_voice') !== 'off'; } catch { return true; }
+  });
 
   const ride   = state.currentRide;
   const driver = state.currentDriver;
@@ -171,9 +174,11 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
   const commissionRate    = getCommissionRateForRide(isReservedRide);
 
   // Dès que la navigation s'ouvre, plus aucune sonnerie : la course est déjà
-  // attribuée (le chauffeur n'a rien à accepter).
+  // attribuée (le chauffeur n'a rien à accepter). On pré-chauffe aussi la voix.
   useEffect(() => {
     stopAllNotifications();
+    preloadVoices();
+    return () => stopNavigationVoice();
   }, []);
 
   const isBillingActive = freeWaitDisabled || waitingTime >= FREE_WAIT_SECONDS;
@@ -303,6 +308,7 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
   }, [driver?.id]);
 
   const handleArriveAtPickup = async () => {
+    primeSpeechSynthesis();
     setPhase('waiting');
     if (ride?.id && driver?.id) {
       try {
@@ -353,6 +359,8 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
       toast.error('Données de course manquantes');
       return;
     }
+    // Geste utilisateur : déverrouille la synthèse vocale (iOS/Android).
+    primeSpeechSynthesis();
     // Coupe toute sonnerie/annonce encore en cours : la course démarre.
     stopAllNotifications();
     setIsStarting(true);
@@ -523,6 +531,43 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
     return '⬆️';
   })();
 
+  // 🔊 Guidage vocal : consigne de manœuvre + temps restant.
+  useEffect(() => {
+    if (!voiceEnabled) return;
+
+    if (phase === 'waiting') {
+      speakNavigationInstruction(
+        'Vous êtes arrivé au point de rendez-vous. Attendez le passager.',
+        'waiting-passenger',
+        60_000,
+      );
+      return;
+    }
+
+    if (!navigationRoute?.steps?.length) return;
+
+    const targetLabel = phase === 'in_progress' ? 'la destination' : 'le passager';
+    const eta = remainingMin > 0
+      ? `Il reste ${remainingMin} minute${remainingMin > 1 ? 's' : ''} pour arriver à ${targetLabel}.`
+      : `Vous êtes très proche de ${targetLabel}.`;
+    const message = `${nextInstruction}. ${eta}`;
+    const etaBucket = remainingMin <= 10
+      ? remainingMin
+      : Math.ceil(remainingMin / 5) * 5;
+    const key = `${phase}|${nextInstruction}|${etaBucket}|${remainingKm < 0.2 ? 'near' : ''}`;
+    speakNavigationInstruction(message, key, 20_000);
+  }, [voiceEnabled, phase, nextInstruction, remainingMin, remainingKm, navigationRoute?.steps?.length]);
+
+  const toggleVoice = useCallback(() => {
+    setVoiceEnabled((previous) => {
+      const next = !previous;
+      try { localStorage.setItem('smartcabb_nav_voice', next ? 'on' : 'off'); } catch {}
+      if (!next) stopNavigationVoice();
+      else primeSpeechSynthesis();
+      return next;
+    });
+  }, []);
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -632,6 +677,15 @@ export function NavigationScreen({ onBack }: NavigationScreenProps) {
                 </div>
               </div>
               <div className="text-right flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={toggleVoice}
+                  title={voiceEnabled ? 'Couper la voix' : 'Activer la voix'}
+                  aria-label={voiceEnabled ? 'Couper la voix' : 'Activer la voix'}
+                  className="mb-1 ml-auto flex h-7 w-7 items-center justify-center rounded-full bg-white/10 text-sm hover:bg-white/20"
+                >
+                  {voiceEnabled ? '🔊' : '🔇'}
+                </button>
                 <p className="text-xl font-bold leading-none">
                   {phase === 'waiting' ? '—' : `${remainingMin} min`}
                 </p>

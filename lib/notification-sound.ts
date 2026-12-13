@@ -624,6 +624,42 @@ async function speakMessage(
   }
 }
 
+// ─── Guidage vocal de navigation ──────────────────────────────────────────────
+let _lastNavSpeechKey = '';
+let _lastNavSpeechAt = 0;
+
+/**
+ * Annonce vocale de navigation (chauffeur).
+ * `dedupeKey` évite de répéter la même consigne toutes les secondes ; les
+ * consignes différentes (tourner à gauche/droite, ETA) sont annoncées.
+ */
+export function speakNavigationInstruction(
+  message: string,
+  dedupeKey?: string,
+  dedupeMs = 20_000,
+): void {
+  const text = String(message || '').replace(/\s+/g, ' ').trim();
+  if (!text) return;
+  const key = dedupeKey || text;
+  const now = Date.now();
+  if (key === _lastNavSpeechKey && now - _lastNavSpeechAt < dedupeMs) return;
+  _lastNavSpeechKey = key;
+  _lastNavSpeechAt = now;
+  void speakMessage(text, 'fr-FR').catch((error) => {
+    console.warn('⚠️ [TTS navigation]', error);
+  });
+}
+
+/** Coupe uniquement la voix de navigation (sans désactiver les notifications). */
+export function stopNavigationVoice(): void {
+  _lastNavSpeechKey = '';
+  _lastNavSpeechAt = 0;
+  try { void nativeStopSpeak(); } catch {}
+  try {
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  } catch {}
+}
+
 // ─── Vibration ────────────────────────────────────────────────────────────────
 function vibrate(pattern: number[]): void {
   try { if ('vibrate' in navigator) navigator.vibrate(pattern); } catch {}
