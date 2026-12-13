@@ -16,6 +16,7 @@ export function LiveTrackingScreen() {
   const [currentCost, setCurrentCost] = useState(0);
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [waitingForFinalData, setWaitingForFinalData] = useState(false); // 🆕 Indicateur d'attente
+  const [closingRide, setClosingRide] = useState(false);
 
   // ⏱️ Chronomètre - CORRECTION : Utiliser billingStartTime au lieu de startedAt
   // Le chronomètre démarre UNIQUEMENT quand le driver désactive le temps d'attente
@@ -189,6 +190,31 @@ export function LiveTrackingScreen() {
     );
   }
 
+  const handleCloseRide = async () => {
+    if (closingRide) return;
+    if (!window.confirm('Confirmer que la course est terminée ? Vous passerez au paiement.')) return;
+    setClosingRide(true);
+    try {
+      const response = await fetch(
+        `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/rides/complete`,
+        {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rideId: currentRide.id, passengerId: state.currentUser?.id }),
+        },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) throw new Error(data?.error || `Erreur ${response.status}`);
+      updateRide?.(currentRide.id, data.ride || { status: 'completed' });
+      setCurrentScreen('payment');
+    } catch (error) {
+      console.error('❌ Clôture passager:', error);
+      toast.error(error instanceof Error ? error.message : 'Impossible de clôturer la course');
+    } finally {
+      setClosingRide(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 flex flex-col">
       <div className="bg-white shadow-sm border-b border-gray-200 p-4">
@@ -294,6 +320,17 @@ export function LiveTrackingScreen() {
             fallbackAddress={state.pickup?.address || currentRide.pickup?.address}
           />
         </div>
+
+        {currentRide.status === 'in_progress' && (
+          <button
+            type="button"
+            onClick={handleCloseRide}
+            disabled={closingRide}
+            className="mt-3 w-full rounded-xl border border-red-300 bg-red-50 py-2.5 text-xs font-semibold text-red-700 disabled:opacity-60"
+          >
+            {closingRide ? 'Clôture en cours…' : 'La course est terminée ? Clôturer'}
+          </button>
+        )}
       </div>
 
       {/* Dialog Partage */}
