@@ -149,7 +149,7 @@ function buildRideRequest(d: any): RideRequest {
 const EARNINGS_IMAGES = ['/drivers/driver1.png', '/drivers/driver2.png'];
 
 export function DriverDashboardNew() {
-  const { state, setCurrentDriver, setCurrentScreen, setCurrentRide } = useAppState();
+  const { state, setCurrentDriver, setCurrentScreen, setCurrentRide, clearCurrentRide } = useAppState();
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [isOnline, setIsOnline] = useState(false);
 
@@ -178,6 +178,7 @@ export function DriverDashboardNew() {
   const [rideStats, setRideStats]           = useState<any>({ today: { count: 0, earnings: 0 }, week: { count: 0, earnings: 0 }, month: { count: 0, earnings: 0 }, total: { count: 0, earnings: 0 } });
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [isAccepting, setIsAccepting] = useState(false);
+  const [closingActiveRide, setClosingActiveRide] = useState(false);
 
   // 👁️ Masquer/Afficher les soldes
   const [showBalance, setShowBalance] = useState(true);
@@ -630,26 +631,42 @@ export function DriverDashboardNew() {
         );
         const data = await res.json();
         const ride = data?.ride;
-        if (stopped || !ride?.id) return;
-        if (!['accepted', 'enroute', 'arrived', 'in_progress', 'started'].includes(ride.status)) return;
-        if (activeRideFallbackRef.current === ride.id) return;
-        const current = activeRideRef.current;
-        if (current?.id === ride.id) {
-          activeRideFallbackRef.current = ride.id;
+        if (stopped || !data?.success) return;
+        if (!ride?.id) {
+          // Le serveur ne connaît plus de course active (clôturée par le
+          // chauffeur, l'admin ou le balayage) : on retire la carte locale.
+          const local = activeRideRef.current;
+          if (local?.id && ['accepted', 'enroute', 'arrived', 'in_progress', 'started', 'waiting'].includes(String(local.status))) {
+            clearCurrentRide?.();
+            activeRideFallbackRef.current = null;
+          }
           return;
         }
-        activeRideFallbackRef.current = ride.id;
-        setCurrentRide({ ...ride, status: 'accepted' } as any);
-        setCurrentScreen('driver-navigation');
-        toast.success('Course réservée : en route vers le client 🚖');
-        // Sonnerie brève : la course est déjà attribuée (rien à accepter).
-        void playRideNotification({
-          passengerName: ride.passengerName,
-          pickup: ride.pickupAddress || ride.pickup?.address || 'Point de départ',
-          destination: ride.destinationAddress || ride.destination?.address || 'Destination',
-          distance: Number(ride.distance) || 0,
-          estimatedEarnings: Number(ride.estimatedPrice) || 0,
-        }, { stopRingAfterMs: 8000 }).catch(() => undefined);
+        if (!['accepted', 'enroute', 'arrived', 'in_progress', 'started', 'waiting'].includes(ride.status)) return;
+
+        // Toujours rafraîchir l'état local avec la version serveur (statut,
+        // prix, adresses). On ne force plus `status: 'accepted'` : une course
+        // déjà démarrée doit rester `in_progress`.
+        setCurrentRide({ ...ride } as any);
+
+        // Première détection : on ouvre directement la navigation.
+        // Si la course est déjà connue, le tableau de bord affiche la carte
+        // « Course en cours » avec les boutons Reprendre / Clôturer.
+        if (activeRideFallbackRef.current !== ride.id) {
+          activeRideFallbackRef.current = ride.id;
+          if (activeRideRef.current?.id !== ride.id) {
+            setCurrentScreen('driver-navigation');
+            toast.success('Course en cours récupérée — reprise de la navigation 🚖');
+            // Sonnerie brève : la course est déjà attribuée (rien à accepter).
+            void playRideNotification({
+              passengerName: ride.passengerName,
+              pickup: ride.pickupAddress || ride.pickup?.address || 'Point de départ',
+              destination: ride.destinationAddress || ride.destination?.address || 'Destination',
+              distance: Number(ride.distance) || 0,
+              estimatedEarnings: Number(ride.estimatedPrice) || 0,
+            }, { stopRingAfterMs: 8000 }).catch(() => undefined);
+          }
+        }
       } catch {
         // réseau instable : on réessaiera au prochain tick
       }
@@ -660,7 +677,7 @@ export function DriverDashboardNew() {
       stopped = true;
       clearInterval(iv);
     };
-  }, [driver?.id]);
+  }, [driver?.id, clearCurrentRide]);
 
   // 🔄 Proposition de TRANSFERT (course en cours à reprendre)
   const [transferProposal, setTransferProposal] = useState<any | null>(null);
@@ -914,6 +931,53 @@ export function DriverDashboardNew() {
     }
   };
 
+  // 🚦 Course active bloquée : le chauffeur peut la clôturer directement
+  // depuis le tableau de bord, sans devoir rouvrir la navigation GPS.
+  const activeRide: any = state.currentRide;
+  const activeRideLive = !!activeRide?.id && ['accepted', 'enroute', 'arrived', 'in_progress', 'started', 'waiting'].includes(String(activeRide.status));
+  const activeRideScheduledTotal = Number(activeRide?.scheduledTotalPrice) || 0;
+  const activeRideDeposit = Number(activeRide?.scheduledDepositPaid) || 0;
+  const activeRideDue = activeRideScheduledTotal > 0
+    ? Math.max(0, activeRideScheduledTotal - activeRideDeposit)
+    : Number(activeRide?.actualPrice || activeRide?.finalPrice || activeRide?.totalPrice || activeRide?.estimatedPrice || 0);
+
+  const handleCloseActiveRide = async () => {
+    if (!driver?.id || !activeRide?.id || closingActiveRide) return;
+    const confirmed = window.confirm(
+      `Clôturer cette course ?\n\n${activeRide.pickupAddress || activeRide.pickup?.address || 'Départ'} → ${activeRide.destinationAddress || activeRide.destination?.address || 'Destination'}\nReste à percevoir : ${activeRideDue.toLocaleString('fr-FR')} CDF`,
+    );
+    if (!confirmed) return;
+
+    setClosingActiveRide(true);
+    try {
+      const response = await fetch(
+        `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/rides/complete`,
+        {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${publicAnonKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            rideId: activeRide.id,
+            driverId: driver.id,
+            actualCost: activeRideDue,
+            endLocation: currentLocation || undefined,
+          }),
+        },
+      );
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.success) {
+        throw new Error(data?.error || `Erreur ${response.status}`);
+      }
+      toast.success('Course clôturée — le passager peut payer');
+      clearCurrentRide?.();
+      setCurrentScreen('driver-dashboard');
+    } catch ( error ) {
+      console.error('❌ Clôture de la course active:', error);
+      toast.error(error instanceof Error ? error.message : 'Impossible de clôturer la course');
+    } finally {
+      setClosingActiveRide(false);
+    }
+  };
+
   if (!driver) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
@@ -1092,6 +1156,60 @@ export function DriverDashboardNew() {
                       <Wallet className="w-4 h-4 mr-2" />
                       Recharger maintenant
                     </Button>
+                  </div>
+                </div>
+              </Card>
+            )}
+
+            {/* 🚦 Course active : toujours visible sur le tableau de bord.
+                Si le chauffeur a quitté la navigation ou si l'écran a été
+                rechargé, il peut reprendre ou clôturer sans rester bloqué. */}
+            {activeRideLive && (
+              <Card className="p-4 bg-amber-50 border-amber-300">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 bg-amber-500 rounded-full flex items-center justify-center flex-shrink-0">
+                    <Navigation className="w-5 h-5 text-white" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-bold text-amber-900">Course en cours</h3>
+                      <span className="text-[10px] font-bold uppercase bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full">
+                        {activeRide.status === 'in_progress' || activeRide.status === 'started'
+                          ? 'En course'
+                          : activeRide.status === 'arrived'
+                            ? 'Chauffeur arrivé'
+                            : 'En route'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-amber-900 font-medium mt-1 truncate">
+                      {activeRide.passengerName || activeRide.passenger?.name || 'Passager'}
+                    </p>
+                    <p className="text-xs text-amber-800 mt-0.5 break-words">
+                      {activeRide.pickupAddress || activeRide.pickup?.address || activeRide.pickup?.name || 'Départ'}
+                      {' → '}
+                      {activeRide.destinationAddress || activeRide.destination?.address || activeRide.destination?.name || 'Destination'}
+                    </p>
+                    <p className="text-sm font-bold text-amber-900 mt-2">
+                      Reste à percevoir : {activeRideDue.toLocaleString('fr-FR')} CDF
+                    </p>
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      <Button
+                        size="sm"
+                        onClick={() => setCurrentScreen('driver-navigation')}
+                        className="bg-amber-600 hover:bg-amber-700"
+                      >
+                        Reprendre la course
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={closingActiveRide}
+                        onClick={handleCloseActiveRide}
+                        className="border-amber-400 text-amber-900 hover:bg-amber-100"
+                      >
+                        {closingActiveRide ? 'Clôture…' : 'Clôturer la course'}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </Card>

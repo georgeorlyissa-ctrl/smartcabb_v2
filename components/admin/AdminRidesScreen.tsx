@@ -11,6 +11,7 @@ const API = `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52`
 
 const DONE = ['completed', 'rated'];
 const LIVE = ['accepted', 'enroute', 'arrived', 'in_progress'];
+const CLOSABLE = ['accepted', 'enroute', 'arrived', 'in_progress', 'started', 'waiting'];
 const LIVE_MAX_AGE_MS = 4 * 60 * 60 * 1000;
 
 const STATUS_STYLE: Record<string, string> = {
@@ -43,6 +44,7 @@ export function AdminRidesScreen({ onBack }: { onBack?: () => void }) {
   const [signals, setSignals] = useState<any[]>([]);
   const [sweeping, setSweeping] = useState(false);
   const [sweepResult, setSweepResult] = useState<any>(null);
+  const [closingRideId, setClosingRideId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -210,6 +212,36 @@ export function AdminRidesScreen({ onBack }: { onBack?: () => void }) {
       setSweeping(false);
     }
   };
+  const closeRide = async (r: any) => {
+    const total = Number(r.scheduledTotalPrice) || 0;
+    const deposit = Number(r.scheduledDepositPaid || r.depositPaid) || 0;
+    const amount = total > 0
+      ? Math.max(0, Number(r.amountDue ?? total - deposit))
+      : Number(r.finalPrice || r.totalPrice || r.actualPrice || r.estimatedPrice || 0);
+    const label = `${r.pickup_address || r.pickup?.address || '—'} → ${r.dropoff_address || r.destination?.address || '—'}`;
+    if (!confirm(`Clôturer cette course ?\n\n${label}\nMontant à encaisser : ${amount.toLocaleString('fr-FR')} CDF\n\nLe passager sera redirigé vers le paiement.`)) return;
+
+    setClosingRideId(r.id);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token || publicAnonKey;
+      const resp = await fetch(`${API}/rides/complete`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rideId: r.id, actualCost: amount }),
+      });
+      const j = await resp.json().catch(() => null);
+      if (!resp.ok || !j?.success) throw new Error(j?.error || `Erreur ${resp.status}`);
+      toast.success('Course clôturée — passager et chauffeur libérés');
+      await load();
+    } catch (e) {
+      console.error('Clôture course:', e);
+      toast.error(e instanceof Error ? e.message : 'Impossible de clôturer la course');
+    } finally {
+      setClosingRideId(null);
+    }
+  };
+
   const STATUS_FR: Record<string, string> = {
     all: 'Tous statuts',
     searching: 'En recherche',
@@ -423,6 +455,19 @@ export function AdminRidesScreen({ onBack }: { onBack?: () => void }) {
                   })()}
                 </div>
               </div>
+              {CLOSABLE.includes(r.status) && (
+                <div className="mt-2 flex justify-end">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={closingRideId === r.id}
+                    onClick={() => closeRide(r)}
+                    className="border-orange-300 text-orange-800 hover:bg-orange-50"
+                  >
+                    {closingRideId === r.id ? 'Clôture…' : 'Clôturer la course'}
+                  </Button>
+                </div>
+              )}
             </Card>
           ))}
         </div>

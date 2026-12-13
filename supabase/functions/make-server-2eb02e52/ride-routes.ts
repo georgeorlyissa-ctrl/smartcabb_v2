@@ -80,6 +80,32 @@ async function linkPassengerActiveRide(passengerId: string | null | undefined, r
   }
 }
 
+/** Index inverse « course active du conducteur » : permet de retrouver une
+ *  course si le pointeur `driver.activeRideId` a été perdu (reconnexion,
+ *  ancienne version, fiche partiellement réécrite). */
+async function linkDriverActiveRide(driverId: string | null | undefined, rideId: string): Promise<void> {
+  if (!driverId || !rideId) return;
+  try {
+    await kv.set(`driver_active_ride:${driverId}`, rideId);
+  } catch (e) {
+    console.warn("⚠️ Index course active conducteur non écrit:", driverId, e);
+  }
+}
+
+async function clearDriverActiveRide(driverId: string | null | undefined, rideId?: string): Promise<void> {
+  if (!driverId) return;
+  try {
+    if (rideId) {
+      const current = await kv.get<any>(`driver_active_ride:${driverId}`);
+      const currentId = typeof current === 'string' ? current : current?.rideId;
+      if (currentId && String(currentId) !== String(rideId)) return;
+    }
+    await kv.delete(`driver_active_ride:${driverId}`);
+  } catch (e) {
+    console.warn("⚠️ Index course active conducteur non supprimé:", driverId, e);
+  }
+}
+
 /** Ensemble des identifiants de courses encore reellement en cours. */
 async function loadActiveRideIdSet(): Promise<Set<string>> {
   const set = new Set<string>();
@@ -218,6 +244,7 @@ async function releaseDriverAfterRide(driverId: string | null | undefined, rideI
     delete driver.current_ride_id;
     driver.updated_at = new Date().toISOString();
     await kv.set(`driver:${driverId}`, driver);
+    await clearDriverActiveRide(driverId, rideId);
     const profile = await kv.get<any>(`profile:${driverId}`);
     if (profile) {
       await kv.set(`profile:${driverId}`, {
@@ -1630,17 +1657,42 @@ app.get("/active/:driverId", async (c) => {
     const auth = await requireOwnerOrAdmin(c, driverId);
     if (!auth.ok) return auth.response;
 
+    const ACTIVE_STATUSES = ["accepted", "enroute", "arrived", "in_progress", "started", "waiting"];
     const driver = await kv.get<any>(`driver:${driverId}`);
-    const activeId = driver?.activeRideId || driver?.active_ride_id
+    const pointerId = driver?.activeRideId || driver?.active_ride_id
       || driver?.currentRideId || driver?.current_ride_id;
-    if (!activeId) return c.json({ success: true, ride: null });
-    const ride = await kv.get<any>(`ride:${activeId}`);
-    if (!ride) return c.json({ success: true, ride: null });
-    const ACTIVE_STATUSES = ["accepted", "enroute", "arrived", "in_progress", "started"];
-    if (!ACTIVE_STATUSES.includes(ride.status)) {
-      return c.json({ success: true, ride: null });
+
+    // 1) Pointeur principal de la fiche conducteur.
+    if (pointerId) {
+      const ride = await kv.get<any>(`ride:${pointerId}`);
+      if (ride && ACTIVE_STATUSES.includes(ride.status)) {
+        return c.json({ success: true, ride });
+      }
+      // Pointeur obsolète : on libère le chauffeur au lieu de le bloquer.
+      await releaseStaleDriverLock(driverId);
     }
-    return c.json({ success: true, ride });
+
+    // 2) Index inverse (réparation si le pointeur a été perdu).
+    const indexed = await kv.get<any>(`driver_active_ride:${driverId}`);
+    const indexedId = typeof indexed === "string" ? indexed : indexed?.rideId;
+    if (indexedId && String(indexedId) !== String(pointerId || '')) {
+      const ride = await kv.get<any>(`ride:${indexedId}`);
+      if (ride && ACTIVE_STATUSES.includes(ride.status)) {
+        const fresh = await kv.get<any>(`driver:${driverId}`);
+        if (fresh) {
+          fresh.activeRideId = indexedId;
+          fresh.currentRideId = indexedId;
+          fresh.is_available = false;
+          fresh.available = false;
+          fresh.updated_at = new Date().toISOString();
+          await kv.set(`driver:${driverId}`, fresh);
+        }
+        return c.json({ success: true, ride });
+      }
+      await clearDriverActiveRide(driverId, indexedId);
+    }
+
+    return c.json({ success: true, ride: null });
   } catch (error) {
     console.error("❌ Erreur course active chauffeur:", error);
     return c.json({ success: false, error: "Erreur serveur" }, 500);
@@ -2169,6 +2221,7 @@ app.post("/accept", async (c) => {
       if (typeof driver.isOnline !== 'boolean') driver.isOnline = isDriverOnline(driver);
       if (typeof driver.is_online !== 'boolean') driver.is_online = driver.isOnline;
       await kv.set(`driver:${driverId}`, driver);
+      await linkDriverActiveRide(driverId, rideId);
       const profBusy = await kv.get<any>(`profile:${driverId}`);
       if (profBusy) {
         await kv.set(`profile:${driverId}`, {
@@ -3861,6 +3914,7 @@ app.post("/process-scheduled", async (c) => {
           // Index passager → course : permet à l'app passagère de retrouver sa
           // course même si le push `reservation_driver_enroute` est perdu.
           await linkPassengerActiveRide(sr.user_id, rideId);
+          await linkDriverActiveRide(sr.driver_id, rideId);
           console.log(`Course pre-attribuee creee: ${rideId} (conducteur ${sr.driver_id})`);
 
           // ✅ Marquer le chauffeur occupe : il ne doit pas recevoir d'autres courses
