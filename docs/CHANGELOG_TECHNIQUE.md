@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-12 (87) — Courses bloquées : reprise chauffeur et clôture admin
 
-- **Commit** : `8b774a1` (branche `main`, poussé sur `origin`)
+- **Commits** : `8b774a1`, `1b6bbc2` (branche `main`, poussés sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : fix (courses bloquées / corrélation des écrans)
 - **Objectif** : débloquer une course laissée `in_progress` (passager bloqué, chauffeur sur son tableau de bord, admin sans action) et éviter que cela se reproduise.
@@ -64,6 +64,7 @@ Assez de détail pour comprendre le code sans le relire.>
   - une carte ambre « Course en cours » affiche passager, trajet, reste à percevoir et deux actions : **Reprendre la course** / **Clôturer la course** ;
   - la clôture appelle `POST /rides/complete` avec `actualCost = reste à payer` (ou prix estimé pour une course immédiate) ; le passager passe alors au paiement via son polling ;
   - l'admin dispose du même bouton sur chaque course active ; la clôture libère le chauffeur, l'index passager et crédite les gains selon la logique existante ;
+  - les courses actives sont **toujours affichées en tête** de la liste admin, même si l'historique du jour dépasse la limite de 200 lignes ;
   - un index inverse `driver_active_ride:<driverId>` permet de retrouver la course si `driver.activeRideId` a été perdu ; `/rides/active` répare alors la fiche conducteur au lieu de renvoyer `null`.
 - **Corrélation des écrans** : dès que la course est clôturée, le dashboard chauffeur retire sa carte (poll 8 s), l'admin recharge la liste et le passager quitte l'écran de course pour le paiement.
 
