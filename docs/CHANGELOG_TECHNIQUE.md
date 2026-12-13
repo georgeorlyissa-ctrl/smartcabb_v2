@@ -42,6 +42,52 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (93) — Android : barre d'état recouverte par les en-têtes
+
+- **Commit** : `ece46a4` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : fix / UI (safe area Android)
+- **Objectif** : sur les téléphones Android (APK), les icônes de l'application empiétaient sur la barre d'état système (heure, batterie, réseau). L'objectif est de descendre le contenu sous cette barre.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `styles/globals.css` | Variable `--app-safe-top` + fallback APK 28 px ; `.pt-safe` utilise cette variable |
+| `index.css` | Même utilitaire `.pt-safe` aligné |
+| `components/driver/DriverDashboardNew.tsx` | En-tête chauffeur avec `pt-safe` |
+| `components/passenger/MapScreen.tsx` | En-tête carte passager avec `pt-safe` |
+| `components/passenger/RideInProgressScreen.tsx` | En-tête course en cours avec `pt-safe` |
+| `components/passenger/RideTrackingScreen.tsx` | Overlay conducteur décalé de `var(--app-safe-top)` |
+| `components/passenger/LiveTrackingScreen.tsx` | En-tête suivi en direct avec `pt-safe` |
+| `components/AppNotificationsScreen.tsx` | En-tête notifications avec `pt-safe` |
+
+### Description technique
+- `env(safe-area-inset-top)` vaut souvent `0` dans la WebView Android de l'APK, alors que la barre d'état système recouvre le haut de l'écran.
+- `html.cap-apk` (classe posée par `public/client-init.js` dès le démarrage) force :
+  ```css
+  --app-safe-top: max(28px, env(safe-area-inset-top, 0px));
+  ```
+- `.pt-safe` applique `padding-top: var(--app-safe-top)` avec `!important` pour ne pas être écrasé par les utilitaires `py-*`.
+- Les en-têtes principaux (dashboard chauffeur, carte passager, course en cours, suivi, notifications) réservent maintenant la hauteur de la barre d'état.
+- Sur le web desktop, la variable reste `0`, donc aucun espace supplémentaire.
+- Sur les iPhone à encoche, `env(safe-area-inset-top)` reste prioritaire via `max()`.
+
+### Impact produit
+- L'heure, la batterie et les icônes réseau ne chevauchent plus les boutons de l'application.
+- Les écrans concernés sont légèrement descendus, sans perte de fonctionnalité.
+- Le bas de l'écran conservait déjà sa réserve (`--app-safe-bottom`, 32 px en APK).
+
+### Risques & rollback
+- **Risque** : si un appareil Android a une barre d'état plus haute que 28 px, l'espace peut être légèrement insuffisant ; `max()` utilise la valeur `env()` si elle est fournie.
+- **Rollback** : `git revert ece46a4`, redéploiement Vercel.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [ ] Vérifier sur l'APK Android : dashboard chauffeur et carte passager sous la barre d'état
+- [ ] Vérifier sur iPhone/notch que la zone sûre native est toujours respectée
+
+---
+
 ## 2026-12-12 (92) — Guidage vocal du chauffeur : manœuvres et temps restant
 
 - **Commit** : `e33743a` (branche `main`, poussé sur `origin`)
