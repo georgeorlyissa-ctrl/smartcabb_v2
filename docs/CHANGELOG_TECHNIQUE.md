@@ -42,6 +42,54 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-12 (92) — Guidage vocal du chauffeur : manœuvres et temps restant
+
+- **Commit** : `e33743a` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : feat / UX (navigation)
+- **Objectif** : la carte intermédiaire affichait les consignes et l'ETA mais ne parlait pas. Le chauffeur doit entendre « tournez à gauche/droite » et le temps restant.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `lib/notification-sound.ts` | Export `speakNavigationInstruction()` et `stopNavigationVoice()` avec déduplication des annonces |
+| `components/driver/NavigationScreen.tsx` | Annonces vocales des manœuvres + ETA, bouton 🔊/🔇, préchauffage TTS, arrêt à la sortie de l'écran |
+
+### Description technique
+- Le guidage réutilise l'itinéraire OSRM/Google déjà calculé :
+  - `instruction` de la prochaine manœuvre (`turn left`, `turn right`, rond-point, arrivée) traduite en français ;
+  - `remainingMin` (trafic Kinshasa) et `remainingKm`.
+- Annonce vocale composée, par exemple :
+  > « Tournez à gauche sur Avenue Sendwe. Il reste 12 minutes pour arriver à la destination. »
+- Déclenchement :
+  - dès que la route est chargée ;
+  - à chaque changement de manœuvre ;
+  - toutes les ~5 minutes pour l'ETA, puis chaque minute sous 10 minutes ;
+  - une fois à l'arrivée au point de rendez-vous : « Vous êtes arrivé au point de rendez-vous. Attendez le passager. »
+- Déduplication de 20 s (60 s en attente) pour éviter les répétitions à chaque point GPS.
+- Bouton **🔊/🔇** dans le bandeau de guidage ; choix mémorisé dans `localStorage`
+  (`smartcabb_nav_voice`).
+- `primeSpeechSynthesis()` est appelé sur les gestes du chauffeur (démarrer, arrivée, réactivation de la voix) pour déverrouiller le TTS mobile.
+- Utilise le moteur **TTS natif Android/iOS** quand disponible, sinon la synthèse vocale de la WebView. La voix est coupée à la sortie de l'écran.
+
+### Impact produit
+- Le chauffeur n'a plus besoin de lire l'écran : il entend la prochaine manœuvre et le temps restant.
+- La voix se coupe automatiquement à la clôture ou en quittant la navigation.
+- Si le téléphone n'a pas de moteur TTS français, l'interface continue de fonctionner silencieusement.
+
+### Risques & rollback
+- **Risque** : la voix dépend du moteur TTS du téléphone (Android « Synthèse vocale Google » / iOS). Un appareil sans voix française restera muet.
+- **Risque** : en arrière-plan ou écran verrouillé, la WebView peut suspendre la voix ; le guidage vocal fonctionne écran allumé.
+- **Rollback** : `git revert e33743a`, redéploiement Vercel.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [ ] Tester sur l'APK : entendre gauche/droite + minutes restantes
+- [ ] Vérifier le bouton 🔊/🔇 et la mémorisation du choix
+- [ ] Vérifier l'annonce d'arrivée au point de rendez-vous
+
+---
+
 ## 2026-12-12 (91) — Notifications : distinction lu / non lu (passagers et chauffeurs)
 
 - **Commit** : `d93ee84` (branche `main`, poussé sur `origin`)
