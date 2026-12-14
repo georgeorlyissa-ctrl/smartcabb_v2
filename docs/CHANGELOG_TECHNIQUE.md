@@ -125,9 +125,11 @@ Assez de détail pour comprendre le code sans le relire.>
 - [x] `node --check` sur les deux scripts — OK
 - [x] `npm run build` — OK
 - [x] `npx tsc --noEmit` — dette pré-existante uniquement (Deno, modules `npm:`, etc.)
+- [x] CI GitHub Actions et CodeQL verts sur `a8de6ab`
+- [x] Vercel en succès sur `a8de6ab`
+- [x] Edge Function redéployée ; `/config/google-maps-key` répond `200` avec la clé navigateur
 - [ ] Configurer les comptes A/B staging et lancer `security:auth-tests` contre staging
 - [ ] Configurer `ZAP_AUTH_HEADER` et lancer `dast-active-api.yml`
-- [ ] Déployer la Edge Function et vérifier `/config/google-maps-key` (clé navigateur ou 404 volontaire)
 
 ---
 
