@@ -52,6 +52,9 @@ FCM_FIXED_COMPLETE.md
 # Logs locaux de test
 preview.log
 
+# Spécification OpenAPI générée pour le scan DAST staging (jamais commitée)
+openapi.staging.yaml
+
 # Captures brutes pour le Play Store (non versionnées)
 docs/play-store/screenshots-raw/
 

@@ -39,10 +39,16 @@ jobs:
 
       - name: Tests d'autorisation API (OWASP API1/API2/API5)
         env:
-          TEST_PASSENGER_A_TOKEN: ${{ secrets.TEST_PASSENGER_A_TOKEN }}
-          TEST_PASSENGER_B_TOKEN: ${{ secrets.TEST_PASSENGER_B_TOKEN }}
-          TEST_PASSENGER_A_ID: ${{ secrets.TEST_PASSENGER_A_ID }}
-          TEST_PASSENGER_B_ID: ${{ secrets.TEST_PASSENGER_B_ID }}
+          # Le script privilégie les identifiants : il se connecte à Supabase
+          # Auth à chaque exécution et obtient un token frais (pas d'expiration).
+          # Les anciens secrets TOKEN/ID restent supportés uniquement en local.
+          TEST_API_BASE: ${{ vars.TEST_API_BASE }}
+          TEST_SUPABASE_URL: ${{ vars.TEST_SUPABASE_URL }}
+          TEST_SUPABASE_ANON_KEY: ${{ secrets.TEST_SUPABASE_ANON_KEY }}
+          TEST_PASSENGER_A_EMAIL: ${{ secrets.TEST_PASSENGER_A_EMAIL }}
+          TEST_PASSENGER_A_PASSWORD: ${{ secrets.TEST_PASSENGER_A_PASSWORD }}
+          TEST_PASSENGER_B_EMAIL: ${{ secrets.TEST_PASSENGER_B_EMAIL }}
+          TEST_PASSENGER_B_PASSWORD: ${{ secrets.TEST_PASSENGER_B_PASSWORD }}
         run: npm run security:auth-tests
 
       - name: Audit des dépendances (rapport)

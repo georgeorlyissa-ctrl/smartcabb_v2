@@ -70,10 +70,15 @@
 
 ## 3. Scan ZAP actif (staging)
 
-- Workflow : `.github/workflows/dast-active.yml` (déclenchement manuel).
+- Workflow web : `.github/workflows/dast-active.yml` (déclenchement manuel).
+- Workflow API : `.github/workflows/dast-active-api.yml` (OpenAPI, staging).
+- Checklist d'infrastructure : `docs/security/STAGING_SETUP.md`.
 - Cible : URL de staging, **jamais** la production.
 - Authentification : secret `ZAP_AUTH_HEADER` (valeur complète `Bearer …`).
-- Rapport : artifact GitHub `zap-active-report`.
+- La spec OpenAPI est régénérée pour le staging par
+  `scripts/prepare-openapi-staging.mjs` : le serveur de production est remplacé
+  par `api_target`, et le workflow refuse toute URL de production.
+- Rapports : artifacts GitHub `zap-active-report` et `zap-api-active-report`.
 - Les alertes High/Critical doivent être corrigées avant la release suivante.
 
 ## 4. Comptes de test
@@ -81,8 +86,21 @@
 Les secrets CI suivants sont optionnels ; s'ils sont absents, les tests A/B sont
 ignorés mais les tests non authentifiés restent bloquants :
 
-- `TEST_PASSENGER_A_TOKEN`, `TEST_PASSENGER_B_TOKEN` ;
-- `TEST_PASSENGER_A_ID`, `TEST_PASSENGER_B_ID`.
+- `TEST_PASSENGER_A_EMAIL`, `TEST_PASSENGER_A_PASSWORD` ;
+- `TEST_PASSENGER_B_EMAIL`, `TEST_PASSENGER_B_PASSWORD`.
+
+Le script se connecte à Supabase Auth à chaque exécution : aucun token à
+renouveler manuellement, et les IDs sont dérivés de la session.
+
+Pour tester le staging, définir aussi :
+
+- variable `TEST_API_BASE` = base de l'Edge Function staging ;
+- variable `TEST_SUPABASE_URL` = URL du projet Supabase staging ;
+- secret `TEST_SUPABASE_ANON_KEY` = clé anon staging.
+
+Les anciens secrets `TEST_PASSENGER_*_TOKEN` / `_ID` restent supportés en local
+pour un diagnostic ponctuel, mais ne sont plus utilisés par le CI : les tokens
+expirent (~1 h).
 
 Ne jamais commiter ces valeurs. Les comptes doivent être créés sur staging ou
 avec des numéros dédiés, puis révoqués après la campagne.

@@ -1,0 +1,83 @@
+name: DAST API (OWASP ZAP actif — OpenAPI staging)
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_target:
+        description: Base URL de l'Edge Function de staging (jamais la production)
+        required: true
+      fail_on_high:
+        description: Échouer si une alerte High/Critical est trouvée
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  zap-api:
+    name: Scan API actif (staging)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Vérifier que la cible est bien du staging
+        env:
+          API_TARGET: ${{ inputs.api_target }}
+        run: |
+          set -euo pipefail
+          case "$API_TARGET" in
+            https://www.smartcabb.com*|https://smartcabb.com*|https://www.smartcabb.cd*|https://smartcabb.cd*|https://zaerjqchzqmcxqblkfkg.supabase.co*)
+              echo "::error::Le scan actif est interdit sur la production. Utilisez un projet de staging."
+              exit 1
+              ;;
+            https://*)
+              ;;
+            *)
+              echo "::error::URL invalide : utilisez une URL HTTPS de staging."
+              exit 1
+              ;;
+          esac
+
+      - name: Vérifier le secret ZAP_AUTH_HEADER
+        env:
+          ZAP_AUTH: ${{ secrets.ZAP_AUTH_HEADER }}
+        run: |
+          if [ -z "$ZAP_AUTH" ]; then
+            echo "::error::ZAP_AUTH_HEADER manquant (valeur complète 'Bearer ...')."
+            exit 1
+          fi
+
+      - name: Générer la spécification OpenAPI de staging
+        env:
+          API_TARGET: ${{ inputs.api_target }}
+        run: node scripts/prepare-openapi-staging.mjs "$API_TARGET"
+
+      - name: Vérifier l'absence d'URL de production dans la spec
+        run: |
+          set -euo pipefail
+          if grep -Eq 'zaerjqchzqmcxqblkfkg\.supabase\.co|https://(www\.)?smartcabb\.(com|cd)' openapi.staging.yaml; then
+            echo "::error::La spécification générée contient encore une URL de production."
+            exit 1
+          fi
+
+      - name: ZAP API Scan
+        uses: zaproxy/action-api-scan@v0.10.0
+        with:
+          target: openapi.staging.yaml
+          format: openapi
+          token: ${{ secrets.GITHUB_TOKEN }}
+          fail_action: ${{ inputs.fail_on_high }}
+          allow_issue_writing: true
+          artifact_name: zap-api-active-report
+        env:
+          # L'action ZAP copie ces variables dans son conteneur. Le secret
+          # contient la valeur complète, préfixe "Bearer " inclus.
+          ZAP_AUTH_HEADER: Authorization
+          ZAP_AUTH_HEADER_VALUE: ${{ secrets.ZAP_AUTH_HEADER }}

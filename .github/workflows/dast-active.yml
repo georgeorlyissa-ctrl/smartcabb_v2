@@ -24,10 +24,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Vérifier que la cible n'est pas la production
+      - name: Vérifier que la cible est bien du staging
+        env:
+          TARGET: ${{ inputs.target }}
         run: |
-          if [ "${{ inputs.target }}" = "https://www.smartcabb.com" ] || [ "${{ inputs.target }}" = "https://smartcabb.com" ]; then
-            echo "::error::Le scan actif est interdit sur la production. Utilisez une URL de staging."
+          set -euo pipefail
+          case "$TARGET" in
+            https://www.smartcabb.com*|https://smartcabb.com*|https://www.smartcabb.cd*|https://smartcabb.cd*|https://zaerjqchzqmcxqblkfkg.supabase.co*)
+              echo "::error::Le scan actif est interdit sur la production. Utilisez une URL de staging."
+              exit 1
+              ;;
+            https://*)
+              ;;
+            *)
+              echo "::error::URL invalide : utilisez une URL HTTPS de staging."
+              exit 1
+              ;;
+          esac
+
+      - name: Vérifier le secret ZAP_AUTH_HEADER
+        env:
+          ZAP_AUTH: ${{ secrets.ZAP_AUTH_HEADER }}
+        run: |
+          if [ -z "$ZAP_AUTH" ]; then
+            echo "::error::ZAP_AUTH_HEADER manquant (valeur complète 'Bearer ...')."
             exit 1
           fi
 

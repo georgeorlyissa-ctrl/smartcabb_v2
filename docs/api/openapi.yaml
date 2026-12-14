@@ -13,6 +13,10 @@ info:
 
     Cette spécification est un inventaire de sécurité : elle décrit les
     contrats réellement exposés, pas une génération automatique.
+
+    Pour un scan DAST sur staging, ne pas utiliser directement ce fichier :
+    `scripts/prepare-openapi-staging.mjs` remplace le serveur de production
+    par l'URL de staging avant l'appel à ZAP.
 servers:
   - url: https://zaerjqchzqmcxqblkfkg.supabase.co/functions/v1/make-server-2eb02e52
     description: Production Supabase

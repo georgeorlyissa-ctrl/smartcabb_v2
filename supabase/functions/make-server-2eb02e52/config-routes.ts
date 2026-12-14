@@ -311,15 +311,18 @@ app.get("/version", async (c) => {
 // ─── GET /google-maps-key — Clé API Maps JavaScript (frontend) ───────────────
 app.get("/google-maps-key", async (c) => {
   try {
-    // On expose uniquement la clé Maps JavaScript (clé navigateur, restriction par HTTP referrer)
-    const apiKey =
-      Deno.env.get("GOOGLE_MAPS_API_KEY") ||
-      Deno.env.get("GOOGLE_MAPS_SERVER_API_KEY") ||
-      "";
+    // On expose UNIQUEMENT la clé Maps JavaScript (clé navigateur, restriction
+    // par HTTP referrer). Ne jamais retomber sur GOOGLE_MAPS_SERVER_API_KEY :
+    // cette clé est réservée aux appels serveur Places/Geocoding/Directions et
+    // ne doit jamais être servie au navigateur.
+    const apiKey = Deno.env.get("GOOGLE_MAPS_API_KEY") || "";
 
     if (!apiKey) {
-      console.warn("⚠️ [CONFIG/MAPS-KEY] Aucune clé Google Maps configurée");
-      return c.json({ success: false, error: "Clé API non configurée" }, 404);
+      console.warn(
+        "⚠️ [CONFIG/MAPS-KEY] Clé navigateur GOOGLE_MAPS_API_KEY absente " +
+        "(la clé serveur n'est jamais exposée)",
+      );
+      return c.json({ success: false, error: "Clé API navigateur non configurée" }, 404);
     }
 
     console.log("✅ [CONFIG/MAPS-KEY] Clé Maps renvoyée au frontend");

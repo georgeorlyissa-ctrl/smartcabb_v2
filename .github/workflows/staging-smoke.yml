@@ -1,0 +1,87 @@
+name: Staging smoke test
+
+on:
+  workflow_dispatch:
+    inputs:
+      web_url:
+        description: URL web de staging (jamais la production)
+        required: true
+      api_url:
+        description: Base URL de l'Edge Function de staging
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Vérifications staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Vérifier que les cibles sont bien du staging
+        env:
+          WEB_URL: ${{ inputs.web_url }}
+          API_URL: ${{ inputs.api_url }}
+        run: |
+          set -euo pipefail
+          for URL in "$WEB_URL" "$API_URL"; do
+            case "$URL" in
+              https://www.smartcabb.com*|https://smartcabb.com*|https://www.smartcabb.cd*|https://smartcabb.cd*|https://zaerjqchzqmcxqblkfkg.supabase.co*)
+                echo "::error::Cible de production interdite : $URL"
+                exit 1
+                ;;
+              https://*)
+                ;;
+              *)
+                echo "::error::URL invalide : $URL"
+                exit 1
+                ;;
+            esac
+          done
+
+      - name: Site web accessible
+        env:
+          WEB_URL: ${{ inputs.web_url }}
+        run: |
+          set -euo pipefail
+          html=$(curl -fsS --retry 3 --max-time 20 "$WEB_URL")
+          echo "$html" | grep -q 'id="root"' || {
+            echo "::error::La page web staging ne contient pas le point de montage React."
+            exit 1
+          }
+          echo "✅ Site web accessible"
+
+      - name: API health
+        env:
+          API_URL: ${{ inputs.api_url }}
+        run: |
+          set -euo pipefail
+          health=$(curl -fsS --retry 3 --max-time 20 "$API_URL/health")
+          echo "$health" | jq -e '.status == "ok"' >/dev/null
+          echo "✅ /health OK"
+
+      - name: Configuration publique
+        env:
+          API_URL: ${{ inputs.api_url }}
+        run: |
+          set -euo pipefail
+          config=$(curl -fsS --retry 3 --max-time 20 "$API_URL/config/get")
+          echo "$config" | jq -e '.success == true' >/dev/null
+          echo "✅ /config/get OK"
+
+      - name: Carte publique et CORS
+        env:
+          API_URL: ${{ inputs.api_url }}
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 20 "$API_URL/rides/online-drivers" \
+            | jq -e 'type == "object"' >/dev/null
+          headers=$(curl -sS -D - -o /dev/null --max-time 20 \
+            -H "Origin: https://evil.example" \
+            "$API_URL/rides/online-drivers")
+          if echo "$headers" | grep -qi '^access-control-allow-origin: https://evil.example'; then
+            echo "::error::CORS accepte une origine étrangère."
+            exit 1
+          fi
+          echo "✅ Carte publique + CORS OK"
