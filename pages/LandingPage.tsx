@@ -592,7 +592,7 @@ export function LandingPage() {
               </span>
               <span className="sc-topbar-item" style={{ color: '#7FD1A0' }}>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path strokeLinecap="round" strokeLinejoin="round" d="M20 6L9 17l-5-5"/></svg>
-                Chauffeurs vérifiés
+                Chauffeurs vérifiés · Véhicules sélectionnés
               </span>
             </div>
           </div>
@@ -697,7 +697,7 @@ export function LandingPage() {
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.6 }}>
             <span><b>4,9/5</b> {language === 'fr' ? 'note moyenne' : 'average rating'}</span>
             <span>{language === 'fr' ? 'Paiement M-Pesa, Orange Money, Airtel' : 'Pay with M-Pesa, Orange Money, Airtel'}</span>
-            <span>{language === 'fr' ? 'Chauffeurs vérifiés' : 'Verified drivers'}</span>
+            <span>{language === 'fr' ? 'SMARTCABB — chauffeurs vérifiés, véhicules sélectionnés !' : 'SMARTCABB — verified drivers, selected vehicles!'}</span>
           </motion.div>
         </div>
 
