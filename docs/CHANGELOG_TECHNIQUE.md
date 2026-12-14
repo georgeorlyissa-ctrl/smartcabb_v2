@@ -75,6 +75,11 @@ Assez de détail pour comprendre le code sans le relire.>
   `TEST_SUPABASE_URL` et `TEST_SUPABASE_ANON_KEY` permettent d'utiliser le
   projet Supabase staging. Une configuration A/B partielle fait échouer le CI
   au lieu d'être ignorée silencieusement.
+- **Clé anon et production** : `TEST_SUPABASE_ANON_KEY` n'est utilisée que si
+  la cible est personnalisée (`TEST_API_BASE` ou `TEST_SUPABASE_URL` fourni,
+  détection `isCustomTarget`). Contre la production, le script garde la clé
+  anon du dépôt : une clé staging résiduelle ne peut pas casser les tests ni
+  être envoyée au projet de production.
 - **Scan ZAP API** : `scripts/prepare-openapi-staging.mjs` remplace le bloc
   `servers` de `docs/api/openapi.yaml` par l'URL staging, refuse les hôtes de
   production et écrit `openapi.staging.yaml` (non commité). Le workflow
@@ -121,6 +126,8 @@ Assez de détail pour comprendre le code sans le relire.>
 ### Tests / vérifications
 - [x] `npm run security:auth-tests` — 12/12 tests non authentifiés OK, A/B ignorés sans secrets
 - [x] Configuration A/B partielle — échec explicite vérifié
+- [x] Cible production + `TEST_SUPABASE_ANON_KEY` parasite — clé ignorée, 12/12 OK
+- [x] Cible staging (`TEST_SUPABASE_URL` explicite) — URL d'authentification honorée (échec réseau attendu sur un hôte inexistant)
 - [x] `node scripts/prepare-openapi-staging.mjs` — génération OK, refus de la production et du HTTP vérifiés
 - [x] `node --check` sur les deux scripts — OK
 - [x] `npm run build` — OK

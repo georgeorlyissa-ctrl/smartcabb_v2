@@ -43,10 +43,11 @@ function normalizeBase(value) {
 
 const productionApiBase = `https://${defaultProjectId}.supabase.co/functions/v1/make-server-2eb02e52`;
 const API_BASE = normalizeBase(process.env.TEST_API_BASE) || productionApiBase;
+const explicitSupabaseUrl = normalizeBase(process.env.TEST_SUPABASE_URL);
+const isCustomTarget = API_BASE !== productionApiBase || Boolean(explicitSupabaseUrl);
 
 function resolveSupabaseUrl(apiBase) {
-  const explicit = normalizeBase(process.env.TEST_SUPABASE_URL);
-  if (explicit) return explicit;
+  if (explicitSupabaseUrl) return explicitSupabaseUrl;
 
   const match = apiBase.match(/^https:\/\/([a-z0-9-]+)\.supabase\.co\/functions\/v1\//i);
   if (match) return `https://${match[1]}.supabase.co`;
@@ -60,7 +61,10 @@ function resolveSupabaseUrl(apiBase) {
 }
 
 const SUPABASE_URL = resolveSupabaseUrl(API_BASE);
-const AUTH_ANON_KEY = process.env.TEST_SUPABASE_ANON_KEY || defaultAnonKey;
+// En production, on ignore TEST_SUPABASE_ANON_KEY : il pourrait appartenir au
+// staging et ne pas correspondre au projet d'authentification par défaut.
+const AUTH_ANON_KEY =
+  (isCustomTarget ? process.env.TEST_SUPABASE_ANON_KEY : '') || defaultAnonKey;
 
 const uuid = '00000000-0000-4000-8000-000000000001';
 let failures = 0;
