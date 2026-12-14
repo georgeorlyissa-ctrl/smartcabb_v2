@@ -42,6 +42,95 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-14 (94) — Sécurité : tests A/B durables, DAST API et staging
+
+- **Commit** : `b5c5316` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / ci
+- **Objectif** : supprimer la fragilité des tokens A/B qui expiraient au bout d'une heure, ajouter un scan ZAP de l'API, empêcher l'exposition de la clé Google Maps serveur et fournir une procédure staging complète.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `scripts/security-auth-tests.mjs` | Connexion Supabase Auth par email/mot de passe, IDs dérivés, `TEST_API_BASE`, fallback legacy token |
+| `.github/workflows/ci.yml` | Nouveaux secrets A/B email/mot de passe + variables de cible staging |
+| `scripts/prepare-openapi-staging.mjs` | Génération d'une spec OpenAPI dont le serveur est remplacé par l'URL staging |
+| `.github/workflows/dast-active-api.yml` | Scan ZAP API authentifié basé sur `docs/api/openapi.yaml` |
+| `.github/workflows/dast-active.yml` | Garde production renforcée + exigence de `ZAP_AUTH_HEADER` |
+| `.github/workflows/staging-smoke.yml` | Vérifications manuelles d'un déploiement staging |
+| `supabase/functions/make-server-2eb02e52/config-routes.ts` | `/config/google-maps-key` ne renvoie plus la clé serveur en fallback |
+| `docs/security/STAGING_SETUP.md` | Checklist Supabase/Vercel/GitHub, variables, comptes, DAST, rollback |
+| `docs/security/OWASP_REVIEW_PLAN.md` | Section ZAP API et comptes A/B mise à jour |
+| `docs/api/openapi.yaml` | Note sur la génération de la spec staging |
+| `.gitignore` | `openapi.staging.yaml` ignoré |
+| `package.json` | Script `security:openapi-staging` |
+
+### Description technique
+- **Tests A/B sans expiration** : le script peut désormais se connecter à
+  Supabase Auth avec `TEST_PASSENGER_A_EMAIL` / `TEST_PASSENGER_A_PASSWORD`
+  (idem B), obtenir un token frais et dériver l'UID depuis la session. Les
+  anciens secrets `TOKEN` / `ID` restent supportés en local, mais ne sont plus
+  utilisés par le CI.
+- **Cible configurable** : `TEST_API_BASE` remplace l'URL de production ;
+  `TEST_SUPABASE_URL` et `TEST_SUPABASE_ANON_KEY` permettent d'utiliser le
+  projet Supabase staging. Une configuration A/B partielle fait échouer le CI
+  au lieu d'être ignorée silencieusement.
+- **Scan ZAP API** : `scripts/prepare-openapi-staging.mjs` remplace le bloc
+  `servers` de `docs/api/openapi.yaml` par l'URL staging, refuse les hôtes de
+  production et écrit `openapi.staging.yaml` (non commité). Le workflow
+  `dast-active-api.yml` vérifie la cible, exige `ZAP_AUTH_HEADER`, génère la
+  spec, refuse toute URL de production restante, puis lance
+  `zaproxy/action-api-scan@v0.10.0` avec le rapport
+  `zap-api-active-report`.
+- **Scan web** : `dast-active.yml` refuse désormais aussi le projet Supabase de
+  production, les domaines `.cd` et les URLs non HTTPS ; il exige un
+  `ZAP_AUTH_HEADER` pour garantir un scan authentifié.
+- **Smoke test staging** : `staging-smoke.yml` vérifie la page web, `/health`,
+  `/config/get`, la carte publique et le refus CORS d'une origine étrangère.
+- **Clé Google Maps** : `/config/google-maps-key` ne renvoie plus que
+  `GOOGLE_MAPS_API_KEY`. Si la clé navigateur est absente, la route répond
+  `404` au lieu d'exposer `GOOGLE_MAPS_SERVER_API_KEY`. La clé serveur reste
+  réservée aux appels Places/Geocoding/Directions.
+- **Documentation** : `docs/security/STAGING_SETUP.md` décrit la création du
+  projet Supabase staging, le déploiement de l'Edge Function, les variables
+  Vercel `VITE_*`, `ALLOWED_CORS_ORIGINS`, les comptes A/B, les secrets GitHub,
+  les scans ZAP et le rollback.
+
+### Impact produit
+- Le CI ne casse plus une heure après la configuration des comptes A/B.
+- Les routes de l'API sont couvertes par un scan actif, en complément du scan
+  web.
+- Une clé Google Maps serveur ne peut plus être servie au navigateur par la
+  route de configuration.
+- Le staging peut être monté et validé sans toucher à la production.
+
+### Risques & rollback
+- **Prérequis clé navigateur** : avant de déployer la Edge Function, créer une
+  clé Google Maps navigateur et la mettre dans `GOOGLE_MAPS_API_KEY` (secret
+  Supabase). Sans elle, `/config/google-maps-key` renvoie `404`. Le composant
+  `ActiveRideScreenWithMaps` n'est importé nulle part ; la carte principale
+  utilise Leaflet/OSM, donc pas d'impact sur la carte actuelle.
+- **Risque A/B** : des identifiants invalides font échouer le CI (comportement
+  voulu). Sans secrets, les tests A/B sont ignorés et les 12 tests non
+  authentifiés restent bloquants.
+- **Risque ZAP** : le scan API ne couvre que les routes présentes dans
+  `openapi.yaml`. Toute nouvelle route doit être ajoutée à l'inventaire.
+- **Rollback** : `git revert b5c5316`, puis redéploiement Vercel et Edge
+  Function. Retirer les nouveaux secrets/variables GitHub si nécessaire.
+
+### Tests / vérifications
+- [x] `npm run security:auth-tests` — 12/12 tests non authentifiés OK, A/B ignorés sans secrets
+- [x] Configuration A/B partielle — échec explicite vérifié
+- [x] `node scripts/prepare-openapi-staging.mjs` — génération OK, refus de la production et du HTTP vérifiés
+- [x] `node --check` sur les deux scripts — OK
+- [x] `npm run build` — OK
+- [x] `npx tsc --noEmit` — dette pré-existante uniquement (Deno, modules `npm:`, etc.)
+- [ ] Configurer les comptes A/B staging et lancer `security:auth-tests` contre staging
+- [ ] Configurer `ZAP_AUTH_HEADER` et lancer `dast-active-api.yml`
+- [ ] Déployer la Edge Function et vérifier `/config/google-maps-key` (clé navigateur ou 404 volontaire)
+
+---
+
 ## 2026-12-12 (93) — Android : barre d'état recouverte par les en-têtes
 
 - **Commit** : `ece46a4` (branche `main`, poussé sur `origin`)
