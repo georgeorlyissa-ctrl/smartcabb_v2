@@ -42,6 +42,72 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-14 (95) — Build : migration Vite 8 et plugin React 6
+
+- **Commit** : `fb2fc06` (branche `chore/vite-8`, fusionnée sur `main`)
+- **Auteur** : agent OpenCode
+- **Type** : chore / build / security
+- **Objectif** : supprimer les vulnérabilités restantes des dépendances de build (Vite 5 / esbuild) et passer à la chaîne Rolldown/Oxc de Vite 8.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `package.json` | `vite` `^8.4.3`, `@vitejs/plugin-react` `^6.3.1` |
+| `package-lock.json` | Résolution des nouvelles dépendances |
+| `vite.config.ts` | `rolldownOptions`, minification Oxc, `import.meta.url`, suppression du bloc `esbuild` |
+| `index.html` | Retrait du `?v=517.113` sur `/main.tsx` |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Vite 8** utilise désormais **Rolldown** (bundle) et **Oxc** (transformation,
+  minification) à la place de Rollup/esbuild. `build.rollupOptions` devient
+  `build.rolldownOptions` ; `output.manualChunks: undefined` (no-op) est retiré.
+- **Minification** : `build.minify: 'esbuild'` est supprimé ; Vite 8 utilise Oxc
+  par défaut. Le `esbuild: { loader: 'tsx' }` n'est plus nécessaire, Vite gère
+  nativement `.tsx`.
+- **Plugin React** : `@vitejs/plugin-react` passe de 4 à 6, seule version dont
+  le peer dependency accepte Vite 8. Ses peers Oxc/Babel sont optionnels et ne
+  sont pas installés.
+- **Config** : `__dirname` est remplacé par un `rootDir` dérivé de
+  `import.meta.url` (`fileURLToPath`), car le loader natif de config Vite 8 ne
+  garantit plus `__dirname`.
+- **index.html** : le suffixe `?v=517.113` sur `/main.tsx` empêchait Oxc de
+  reconnaître le fichier comme TSX (`Type assertion ... only in TypeScript
+  files`). Le cache busting est déjà assuré par les noms de fichiers hachés
+  générés par Vite.
+- **Cible** : `build.target` reste `es2015` pour ne pas relever brutalement le
+  niveau minimum des navigateurs/WebView Android. À revoir après mesure
+  d'audience.
+
+### Impact produit
+- Build plus rapide (environ 4 à 16 s contre ~38 s avec Vite 5 sur la machine
+  de développement).
+- Vulnérabilités de développement Vite/esbuild corrigées par la montée de
+  version.
+- Aucun changement fonctionnel attendu : les écrans d'accueil, réservation,
+  passager, chauffeur et admin ont été rendus sans erreur JavaScript.
+
+### Risques & rollback
+- **Changeur de bundle** : Rolldown/Oxc peut produire un code légèrement
+  différent (minification, interop CJS). Les parcours critiques ont été
+  vérifiés, mais une recette complète reste recommandée avant la promotion
+  Play Store.
+- **Navigateurs anciens** : `target: 'es2015'` est conservé ; si un appareil
+  Android ancien pose problème, vérifier la version de WebView.
+- **Rollback** : `git revert fb2fc06` (ou revenir à `f996883`), puis
+  `npm ci` et redéploiement Vercel. La branche `chore/vite-8` conserve la
+  trace de la migration.
+
+### Tests / vérifications
+- [x] `npm install` — 439 paquets, aucune erreur
+- [x] `npm run build` — OK (Vite 8.4.3, Rolldown/Oxc)
+- [x] `npx tsc --noEmit` — 2326 erreurs pré-existantes, aucun nouveau type d'erreur
+- [x] Prévisualisation `vite preview` — accueil, `/reserver`, `/app/passenger`, `/app/driver`, `/app/admin` rendus, aucune erreur JS hors CORS local
+- [x] `dist/` contient `index.html`, le sitemap et les assets hachés
+- [ ] Recette complète sur staging avant promotion Play Store
+
+---
+
 ## 2026-12-14 (94) — Sécurité : tests A/B durables, DAST API et staging
 
 - **Commit** : `b5c5316` (branche `main`, poussé sur `origin`)
