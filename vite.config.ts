@@ -1,6 +1,11 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
+import { fileURLToPath } from 'node:url';
+
+// Vite 8 charge la config avec le loader natif : `__dirname` n'y est plus
+// garanti. On dérive le dossier du fichier de config depuis import.meta.url.
+const rootDir = path.dirname(fileURLToPath(import.meta.url));
 
 // ✅ Plugin personnalisé pour résoudre utils/supabase/info
 function resolveSupabaseInfo() {
@@ -8,10 +13,10 @@ function resolveSupabaseInfo() {
     name: 'resolve-supabase-info',
     resolveId(source: string) {
       if (source.includes('utils/supabase/info') && !source.endsWith('.ts') && !source.endsWith('.tsx')) {
-        return path.resolve(__dirname, './utils/supabase/info.ts');
+        return path.resolve(rootDir, './utils/supabase/info.ts');
       }
       if (source.includes('utils/supabase/info') && source.endsWith('.tsx')) {
-        return path.resolve(__dirname, './utils/supabase/info.ts');
+        return path.resolve(rootDir, './utils/supabase/info.ts');
       }
       if (source.includes('supabase/functions/server/')) {
         console.warn(`⚠️ Ignoré import backend: ${source}`);
@@ -323,25 +328,23 @@ export default defineConfig({
   resolve: {
     extensions: ['.tsx', '.ts', '.jsx', '.js'],
     alias: {
-      'motion/react': path.resolve(__dirname, './lib/motion.tsx'),
-      'sonner': path.resolve(__dirname, './lib/sonner.ts'),
-      'class-variance-authority': path.resolve(__dirname, './lib/class-variance-authority.ts'),
-      'lucide-react': path.resolve(__dirname, './lib/icons.tsx'),
-      '../utils/supabase/info': path.resolve(__dirname, './utils/supabase/info.ts'),
-      '../../utils/supabase/info': path.resolve(__dirname, './utils/supabase/info.ts'),
-      '@': path.resolve(__dirname, './'),
+      'motion/react': path.resolve(rootDir, './lib/motion.tsx'),
+      'sonner': path.resolve(rootDir, './lib/sonner.ts'),
+      'class-variance-authority': path.resolve(rootDir, './lib/class-variance-authority.ts'),
+      'lucide-react': path.resolve(rootDir, './lib/icons.tsx'),
+      '../utils/supabase/info': path.resolve(rootDir, './utils/supabase/info.ts'),
+      '../../utils/supabase/info': path.resolve(rootDir, './utils/supabase/info.ts'),
+      '@': path.resolve(rootDir, './'),
     },
   },
 
   build: {
     outDir: 'dist',
     sourcemap: false,
-    minify: 'esbuild',
+    // Vite 8 : Oxc remplace esbuild pour la minification. On garde le target
+    // historique du projet ; à relever après validation des navigateurs cibles.
     target: 'es2015',
-    rollupOptions: {
-      output: {
-        manualChunks: undefined,
-      },
+    rolldownOptions: {
       external: [
         'react-day-picker',
         'framer-motion',
@@ -358,11 +361,6 @@ export default defineConfig({
         /supabase\/functions\/server\/email-validation\.(tsx|ts)$/,
       ],
     },
-  },
-
-  esbuild: {
-    loader: 'tsx',
-    include: /\.(tsx?|jsx?)$/,
   },
 
   optimizeDeps: {
