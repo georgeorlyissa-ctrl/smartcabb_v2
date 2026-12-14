@@ -42,6 +42,76 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-14 (97) — Sécurité : couverture ZAP API étendue à tous les handlers
+
+- **Commit** : `a0fe82f` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / tooling / docs
+- **Objectif** : le scan ZAP API ne couvrait que 27 routes documentées sur 197 handlers. Mesurer l'écart, puis générer une spec staging qui couvre tous les handlers sans polluer la spec versionnée.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `scripts/openapi-route-inventory.mjs` | Inventaire statique des routes Hono + comparaison avec `openapi.yaml` |
+| `scripts/prepare-openapi-staging.mjs` | Injection de stubs pour les routes non documentées, option `--no-undocumented` |
+| `package.json` | Script `security:openapi-coverage` |
+| `docs/api/openapi.yaml` | Note de couverture ; paramètres manquants corrigés |
+| `docs/api/OPENAPI_COVERAGE.md` | Rapport de couverture et précautions ZAP |
+| `docs/api/API_INVENTORY.md` | Procédure de maintenance mise à jour |
+| `.github/workflows/dast-active-api.yml` | Mesure de couverture, timeout 45 → 120 min |
+| `docs/security/OWASP_REVIEW_PLAN.md` | API9 et section ZAP mises à jour |
+| `docs/security/STAGING_SETUP.md` | Procédure de génération et avertissement routes destructives |
+
+### Description technique
+- **Inventaire** : `openapi-route-inventory.mjs` lit `index.ts`, associe chaque
+  fichier à son préfixe de montage (`/rides`, `/admin`, etc.), extrait les
+  handlers `app.get/post/put/patch/delete`, normalise `:param` en `{param}`,
+  ignore l'alias `/google-maps` et compare avec les chemins/méthodes de
+  `docs/api/openapi.yaml`. Modes : texte, `--missing`, `--json`.
+- **Résultat au 2026-12-14** : 197 routes exposées, 28 documentées,
+  169 non documentées, 0 entrée fantôme. Répartition dans
+  `docs/api/OPENAPI_COVERAGE.md` (admin 38, rides 32, drivers 18, etc.).
+- **Génération staging** : `prepare-openapi-staging.mjs` remplace toujours le
+  serveur de production, puis injecte par défaut un stub par route manquante
+  (méthode, paramètres de chemin, `security`, réponses 200/400/401/403,
+  `operationId`, `x-smartcabb-source` via la description). Les routes publiques
+  connues (santé, login, OTP, carte, géocodage, webhooks) ont `security: []`.
+  `--no-undocumented` restaure le périmètre strictement documenté.
+- **Corrections de spec** : ajout de `GET /drivers/{driverId}/location` et du
+  paramètre `userId` sur `GET /fcm/get-token/{userId}`.
+- **Workflow** : étape `Mesurer la couverture OpenAPI` (`jq`), timeout porté à
+  120 minutes car 197 opérations peuvent dépasser 45 minutes.
+
+### Impact produit
+- Le scan ZAP API couvre désormais tous les handlers exposés, y compris les
+  routes admin, paiement, SMS, backups et SOS.
+- La spec versionnée reste curée : les stubs ne sont générés que dans
+  `openapi.staging.yaml`, ignoré par Git.
+- Les routes destructives restent protégées : le scan utilise un token
+  passager, donc les routes admin doivent répondre `401/403`.
+
+### Risques & rollback
+- **Scan plus long** : prévoir jusqu'à 2 h ; le workflow échoue au-delà.
+- **Bruit ZAP** : les stubs ont des contrats génériques ; les alertes doivent
+  être triées manuellement (faux positifs possibles).
+- **Routes destructives** : ne scanner qu'un staging jetable, sans données
+  réelles ni fournisseurs de production.
+- **Extraction statique** : les routes construites dynamiquement ou via
+  `app.on(...)` ne sont pas détectées ; à compléter si le code évolue.
+- **Rollback** : `git revert a0fe82f`. Le workflow revient à la spec curée si
+  `--no-undocumented` est ajouté à la commande de génération.
+
+### Tests / vérifications
+- [x] `node --check` sur les deux scripts — OK
+- [x] `npm run security:openapi-coverage` — 197 routes, 28 documentées, 169 manquantes, 0 fantôme
+- [x] Génération staging — 191 chemins, 197 opérations, 169 stubs injectés
+- [x] `--no-undocumented` — 27 chemins, 0 stub
+- [x] Validation YAML (`js-yaml`) de la spec générée — OK
+- [x] 0 `operationId` dupliqué, 0 paramètre de chemin manquant
+- [x] Refus de `https://www.smartcabb.com` et des URLs HTTP — OK
+
+---
+
 ## 2026-12-14 (96) — Sécurité : nettoyage contrôlé des comptes de test
 
 - **Commit** : `b408671` (branche `main`, poussé sur `origin`)
