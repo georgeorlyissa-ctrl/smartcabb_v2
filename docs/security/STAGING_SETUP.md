@@ -358,6 +358,31 @@ npm run security:auth-tests
 - Ne jamais copier les données de production (PII) vers le staging.
 - Les comptes A/B doivent être révoqués après la campagne.
 
+### Supprimer les comptes de test
+
+Le script `scripts/cleanup-test-accounts.mjs` supprime les comptes Auth ciblés
+via l'API Admin Supabase. Il est en **dry-run par défaut** et refuse la
+production sans `--allow-production`.
+
+```powershell
+$env:TEST_SUPABASE_URL = "https://<ref-staging>.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY = "<SERVICE_ROLE_KEY_STAGING>"
+$env:TEST_PASSENGER_A_EMAIL = "u243...@smartcabb.app"
+$env:TEST_PASSENGER_B_EMAIL = "u243...@smartcabb.app"
+npm run security:cleanup-test-accounts
+```
+
+Vérifier la liste affichée, puis relancer avec `--apply` :
+
+```powershell
+npm run security:cleanup-test-accounts -- --apply
+```
+
+Pour un compte supplémentaire : `-- --email autre@exemple.com`.
+La clé `service_role` ne doit jamais être commitée ni collée dans un ticket.
+Les données métier (courses, fidélité, `kv_store`) ne sont pas supprimées par
+ce script ; les purger séparément si nécessaire.
+
 ---
 
 ## 14. Limites connues

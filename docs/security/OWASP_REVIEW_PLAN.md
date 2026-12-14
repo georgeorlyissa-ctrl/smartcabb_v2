@@ -103,4 +103,6 @@ pour un diagnostic ponctuel, mais ne sont plus utilisés par le CI : les tokens
 expirent (~1 h).
 
 Ne jamais commiter ces valeurs. Les comptes doivent être créés sur staging ou
-avec des numéros dédiés, puis révoqués après la campagne.
+avec des numéros dédiés, puis révoqués après la campagne. Le script
+`npm run security:cleanup-test-accounts` (dry-run par défaut) supprime les
+comptes Auth ciblés ; voir `docs/security/STAGING_SETUP.md` §13.
