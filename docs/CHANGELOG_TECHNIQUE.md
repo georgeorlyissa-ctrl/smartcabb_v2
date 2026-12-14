@@ -42,6 +42,59 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-14 (96) — Sécurité : nettoyage contrôlé des comptes de test
+
+- **Commit** : `b408671` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / chore
+- **Objectif** : pouvoir supprimer les comptes passagers A/B après une campagne de tests ou un scan ZAP, sans risque de toucher à un compte réel ni à la production par erreur.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `scripts/cleanup-test-accounts.mjs` | Script de suppression via l'API Admin Supabase, dry-run par défaut |
+| `package.json` | Script npm `security:cleanup-test-accounts` |
+| `docs/security/STAGING_SETUP.md` | Procédure de nettoyage après campagne (§13) |
+| `docs/security/OWASP_REVIEW_PLAN.md` | Renvoi vers le script de nettoyage |
+
+### Description technique
+- Le script lit `TEST_SUPABASE_URL` (ou `SUPABASE_URL`) et
+  `SUPABASE_SERVICE_ROLE_KEY` (jamais affichée ni commitée).
+- Il cible uniquement les emails fournis via `--email` ou les variables
+  `TEST_PASSENGER_A_EMAIL` / `TEST_PASSENGER_B_EMAIL`.
+- **Dry-run par défaut** : la liste des comptes trouvés (id, date de création,
+  dernière connexion) est affichée, aucune suppression n'a lieu sans `--apply`.
+- **Garde-fous** : HTTPS obligatoire, hôte `*.supabase.co` obligatoire, et la
+  production (`zaerjqchzqmcxqblkfkg`) exige `--allow-production`.
+- Pagination de l'API Admin limitée à 20 000 utilisateurs ; toute anomalie
+  arrête le script.
+- Les données métier (courses, fidélité, `kv_store`) ne sont pas purgées :
+  le script le rappelle explicitement.
+
+### Impact produit
+- Aucun impact sur l'application : outil opérationnel hors runtime.
+- Réduit le risque d'oublier des comptes de test actifs après la campagne
+  OWASP/Play Store.
+
+### Risques & rollback
+- **Suppression irréversible** : le dry-run est obligatoire par défaut et la
+  production est bloquée sans flag explicite. Vérifier la liste avant
+  `--apply`.
+- **Clé service_role** : à manipuler uniquement en local ou dans un coffre ;
+  ne jamais la mettre dans GitHub Actions ni dans le frontend.
+- **Rollback** : recréer les comptes supprimés via l'application ; aucun
+  changement de schéma n'est effectué.
+
+### Tests / vérifications
+- [x] `node --check scripts/cleanup-test-accounts.mjs` — OK
+- [x] Sans variables — échec explicite « TEST_SUPABASE_URL requis »
+- [x] Hôte non Supabase — refus avant tout appel réseau
+- [x] Production sans `--allow-production` — refus explicite
+- [x] Hôte Supabase inexistant avec fausse clé — erreur réseau propre, pas de fuite de clé
+- [ ] Suppression réelle sur staging — à faire après création des comptes A/B
+
+---
+
 ## 2026-12-14 (95) — Build : migration Vite 8 et plugin React 6
 
 - **Commit** : `fb2fc06` (branche `chore/vite-8`, fusionnée sur `main`)
