@@ -42,6 +42,47 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-14 (98) — Accueil : slogan « chauffeurs vérifiés, véhicules sélectionnés »
+
+- **Commit** : `6b10f8a` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : ui / contenu
+- **Objectif** : remplacer les deux libellés « Chauffeurs vérifiés » de l'accueil par le slogan demandé, en mettant en avant les véhicules sélectionnés.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `pages/LandingPage.tsx` | Barre d'infos + ligne de confiance du hero (FR/EN) |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- **Barre d'infos (desktop)** : « Chauffeurs vérifiés » devient
+  « Chauffeurs vérifiés · Véhicules sélectionnés ».
+- **Ligne de confiance du hero** : « Chauffeurs vérifiés » devient
+  « SMARTCABB — chauffeurs vérifiés, véhicules sélectionnés ! » en français,
+  et « SMARTCABB — verified drivers, selected vehicles! » en anglais.
+- Le texte de la barre d'infos reste volontairement plus court : la version
+  complète ne tient pas entre 901 et 1000 px de large. La ligne du hero porte
+  le slogan complet.
+- Aucun changement de mise en page, de lien ou de comportement.
+
+### Impact produit
+- Le message de confiance est plus complet et différenciant.
+- Aucun impact sur les performances ou les parcours.
+
+### Risques & rollback
+- Risque limité à l'affichage : la ligne de confiance peut passer sur deux
+  lignes sur mobile, comportement déjà prévu par `flex-wrap`.
+- **Rollback** : `git revert 6b10f8a`.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [x] `npx tsc --noEmit` — aucune erreur sur `LandingPage.tsx`
+- [x] Prévisualisation 1000 px — barre d'infos sans débordement, textes FR/EN corrects
+- [x] Prévisualisation mobile 643 px — barre d'infos masquée, slogan du hero sur plusieurs lignes sans débordement horizontal
+
+---
+
 ## 2026-12-14 (97) — Sécurité : couverture ZAP API étendue à tous les handlers
 
 - **Commit** : `a0fe82f` (branche `main`, poussé sur `origin`)
