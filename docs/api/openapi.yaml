@@ -12,11 +12,15 @@ info:
     Les routes admin exigent en plus `x-admin-2fa` si la 2FA est active.
 
     Cette spécification est un inventaire de sécurité : elle décrit les
-    contrats réellement exposés, pas une génération automatique.
+    contrats réellement exposés, pas une génération automatique. Toutes les
+    routes ne sont pas encore documentées ; `npm run security:openapi-coverage`
+    liste les écarts entre le code et ce fichier.
 
     Pour un scan DAST sur staging, ne pas utiliser directement ce fichier :
     `scripts/prepare-openapi-staging.mjs` remplace le serveur de production
-    par l'URL de staging avant l'appel à ZAP.
+    par l'URL de staging, puis injecte des stubs pour les routes détectées
+    dans le code mais absentes ici, afin que ZAP couvre tous les handlers.
+    Utiliser `--no-undocumented` pour ne scanner que les routes ci-dessous.
 servers:
   - url: https://zaerjqchzqmcxqblkfkg.supabase.co/functions/v1/make-server-2eb02e52
     description: Production Supabase
@@ -160,6 +164,15 @@ paths:
         '200': { description: "{ location, isOnline }" }
         '401': { description: Session requise }
   /drivers/{driverId}/location:
+    get:
+      tags: [Drivers]
+      summary: Lire la position du chauffeur (propriétaire ou admin)
+      parameters:
+        - { in: path, name: driverId, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "{ location, isOnline }" }
+        '401': { description: Session requise }
+        '403': { description: Non propriétaire }
     post:
       tags: [Drivers]
       summary: Mettre à jour la position du chauffeur (propriétaire ou admin)
@@ -294,6 +307,8 @@ paths:
     get:
       tags: [FCM, Admin]
       summary: Lire un jeton push (admin uniquement)
+      parameters:
+        - { in: path, name: userId, required: true, schema: { type: string, format: uuid } }
       responses:
         '200': { description: Jeton }
         '401': { description: Admin requis }

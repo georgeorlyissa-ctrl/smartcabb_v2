@@ -294,11 +294,22 @@ npm run security:auth-tests
    ```
 
    Le fichier `openapi.staging.yaml` est créé et ignoré par Git.
+   La génération remplace le serveur de production et injecte par défaut des
+   stubs pour les routes détectées dans le code mais absentes de la spec,
+   afin que ZAP couvre tous les handlers. Utiliser `--no-undocumented` pour
+   limiter le scan aux routes documentées. Vérifier les écarts avec
+   `npm run security:openapi-coverage` (rapport :
+   `docs/api/OPENAPI_COVERAGE.md`).
 
 2. GitHub → Actions → **DAST API (OWASP ZAP actif — OpenAPI staging)**.
 3. `api_target` = base de l'Edge Function staging.
 4. `fail_on_high` = `true` pour bloquer sur High/Critical.
 5. Télécharger l'artifact `zap-api-active-report`.
+
+> ⚠️ Les stubs incluent des routes admin destructives (purge, suppression en
+> masse, restauration de backup). Le scan est authentifié avec un compte
+> passager : ces routes doivent répondre `401/403`. Le staging doit rester
+> jetable et sans données réelles.
 
 ### Scan web complet
 
@@ -329,6 +340,7 @@ npm run security:auth-tests
 - [ ] `ZAP_AUTH_HEADER` configuré avec un token staging frais.
 - [ ] `Staging smoke test` vert.
 - [ ] `npm run security:auth-tests` vert contre staging.
+- [ ] `npm run security:openapi-coverage` exécuté et écarts connus.
 - [ ] Scan API ZAP lancé, rapport téléchargé.
 - [ ] Scan web ZAP lancé, rapport téléchargé.
 - [ ] Alertes High/Critical corrigées ou acceptées formellement.

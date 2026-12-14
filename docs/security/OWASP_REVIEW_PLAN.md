@@ -61,6 +61,8 @@
 ### API9 — Inventory Management
 - [ ] `docs/api/openapi.yaml` à jour.
 - [ ] `docs/api/API_INVENTORY.md` à jour.
+- [ ] Écarts code/spec suivis avec `npm run security:openapi-coverage`
+  (voir `docs/api/OPENAPI_COVERAGE.md`).
 - [ ] Aucune route fantôme ou version obsolète.
 
 ### API10 — Unsafe Consumption of APIs
@@ -78,6 +80,11 @@
 - La spec OpenAPI est régénérée pour le staging par
   `scripts/prepare-openapi-staging.mjs` : le serveur de production est remplacé
   par `api_target`, et le workflow refuse toute URL de production.
+- Les routes détectées dans le code mais absentes de `openapi.yaml` sont
+  injectées en stubs pour élargir la couverture : 197 routes exposées,
+  28 documentées, 169 stubs au 2026-12-14 (voir
+  `docs/api/OPENAPI_COVERAGE.md`). `--no-undocumented` limite le scan aux
+  routes documentées.
 - Rapports : artifacts GitHub `zap-active-report` et `zap-api-active-report`.
 - Les alertes High/Critical doivent être corrigées avant la release suivante.
 

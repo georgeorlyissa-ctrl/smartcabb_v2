@@ -19,7 +19,9 @@ jobs:
   zap-api:
     name: Scan API actif (staging)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # La spec générée couvre tous les handlers (197 opérations au 2026-12-14),
+    # le scan peut donc dépasser 45 minutes.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -53,6 +55,11 @@ jobs:
             echo "::error::ZAP_AUTH_HEADER manquant (valeur complète 'Bearer ...')."
             exit 1
           fi
+
+      - name: Mesurer la couverture OpenAPI
+        run: |
+          node scripts/openapi-route-inventory.mjs --json \
+            | jq '{totalRoutes, documented, missingCount, staleCount}'
 
       - name: Générer la spécification OpenAPI de staging
         env:

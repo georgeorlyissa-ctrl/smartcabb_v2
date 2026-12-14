@@ -61,4 +61,6 @@ Format stable :
 
 1. Toute nouvelle route doit être ajoutée ici **et** dans `openapi.yaml`.
 2. Toute route protégée doit être couverte par `scripts/security-auth-tests.mjs`.
-3. Revue trimestrielle : voir [`../security/OWASP_REVIEW_PLAN.md`](../security/OWASP_REVIEW_PLAN.md).
+3. Vérifier les écarts avec `npm run security:openapi-coverage` ; le rapport
+   courant est dans [`OPENAPI_COVERAGE.md`](./OPENAPI_COVERAGE.md).
+4. Revue trimestrielle : voir [`../security/OWASP_REVIEW_PLAN.md`](../security/OWASP_REVIEW_PLAN.md).
