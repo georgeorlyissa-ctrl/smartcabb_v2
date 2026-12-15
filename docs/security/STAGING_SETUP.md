@@ -52,7 +52,11 @@ Le staging doit être **isolé** :
    - **URL** `https://<ref-staging>.supabase.co` ;
    - **anon key** ;
    - **service_role key** (ne jamais la mettre dans le frontend).
-3. Appliquer les migrations du dépôt (`supabase/migrations/*.sql`) :
+3. Dans le **SQL Editor** du projet staging, exécuter
+   `supabase/staging/00_bootstrap_core.sql` : il crée les tables historiques
+   `kv_store_2eb02e52` et `profiles` (absentes des migrations, car créées
+   directement en production) avant les policies RLS.
+4. Appliquer les migrations du dépôt (`supabase/migrations/*.sql`) :
    - soit via le SQL Editor, dans l'ordre des fichiers ;
    - soit via la CLI :
      ```bash
@@ -63,8 +67,15 @@ Le staging doit être **isolé** :
      ```bash
      supabase link --project-ref zaerjqchzqmcxqblkfkg
      ```
-4. Vérifier que les tables `kv_store` / `scheduled_rides` et les policies RLS
-   attendues existent.
+5. Exécuter `supabase/staging/01_after_migrations.sql` : la migration
+   `20260611000000_setup_scheduled_rides.sql` crée un cron qui pointe vers
+   **la production** avec un secret placeholder. Le script supprime tout cron
+   référencant `zaerjqchzqmcxqblkfkg` ou nommé `process-scheduled-rides`.
+6. Vérifier que les tables `kv_store_2eb02e52`, `profiles`, `scheduled_rides`
+   et `emergency_alerts` existent.
+7. **Ne pas appliquer** `supabase/setup-backups-cron.sql` ni
+   `supabase/setup-scheduled-rides-cron.sql` sur le staging : ces scripts
+   contiennent des URL/secrets de production.
 
 > ⚠️ Ne jamais pointer la CLI sur la production pour un `db push` de test.
 > Vérifier le project ref affiché avant chaque commande.
@@ -327,6 +338,8 @@ npm run security:auth-tests
 ## 11. Checklist finale
 
 - [ ] Projet Supabase staging créé, migrations appliquées.
+- [ ] `00_bootstrap_core.sql` exécuté avant les migrations.
+- [ ] `01_after_migrations.sql` exécuté et aucun cron ne pointe vers la production.
 - [ ] Edge Function déployée sur staging.
 - [ ] Secrets Supabase staging configurés (aucun secret de production réutilisé).
 - [ ] `ALLOWED_CORS_ORIGINS` contient l'URL staging.
