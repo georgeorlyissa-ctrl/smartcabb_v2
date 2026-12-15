@@ -42,6 +42,42 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-15 (100) — Staging : RLS activée sur `kv_store_2eb02e52`
+
+- **Commit** : `14636ba` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / chore
+- **Objectif** : répondre à l'avertissement Supabase lors du bootstrap staging : la table `kv_store_2eb02e52` était créée sans RLS.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/staging/00_bootstrap_core.sql` | Ajout de `ALTER TABLE public.kv_store_2eb02e52 ENABLE ROW LEVEL SECURITY;` |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+- La RLS est activée **sans policy** : les rôles `anon` et `authenticated` ne peuvent
+  ni lire ni écrire la table.
+- L'Edge Function accède au KV store avec la clé `service_role`, qui contourne la
+  RLS : aucun impact fonctionnel.
+- Aucun accès direct du frontend à `kv_store_2eb02e52` n'a été trouvé (uniquement
+  le backend).
+
+### Impact produit
+- Staging plus sûr ; la production n'est pas modifiée.
+
+### Risques & rollback
+- Si un composant s'appuyait sur un accès `anon`/`authenticated` direct au KV store,
+  il faudrait ajouter une policy ciblée. Aucun usage de ce type dans le code.
+- **Rollback** : `git revert 14636ba`.
+
+### Tests / vérifications
+- [x] Recherche des usages de `kv_store_2eb02e52` : backend uniquement
+- [x] SQL idempotent (`CREATE TABLE IF NOT EXISTS`, `ENABLE RLS` réexécutable)
+- [ ] Bootstrap staging à réexécuter avec le nouveau script
+
+---
+
 ## 2026-12-15 (99) — Staging : bootstrap SQL et neutralisation du cron de production
 
 - **Commit** : `2cd816c` (branche `main`, poussé sur `origin`)
