@@ -42,6 +42,61 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-15 (99) — Staging : bootstrap SQL et neutralisation du cron de production
+
+- **Commit** : `2cd816c` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : chore / docs / security
+- **Objectif** : rendre le futur projet Supabase staging applicable sans échouer sur les migrations, et éviter qu'une migration de staging crée un cron pointant vers la production.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/staging/00_bootstrap_core.sql` | Création idempotente de `kv_store_2eb02e52` et `profiles` avant les migrations |
+| `supabase/staging/01_after_migrations.sql` | Suppression des crons référencant la production après `db push` |
+| `docs/security/STAGING_SETUP.md` | Procédure staging mise à jour (bootstrap, migrations, cron, scripts interdits) |
+
+### Description technique
+- Les migrations du dépôt ne recréent pas les tables historiques
+  `kv_store_2eb02e52` et `profiles` (les baselines sont des placeholders), alors
+  que la migration RLS `20261012000000_add_rls_policies.sql` fait un
+  `ALTER TABLE profiles`. Sur une base vierge, `supabase db push` échouait donc
+  à cette migration.
+- `00_bootstrap_core.sql` crée ces deux tables avec `IF NOT EXISTS`, active la
+  RLS sur `profiles`, et accorde les droits nécessaires (`service_role` pour
+  le KV store, rôles Supabase pour `profiles`).
+- La migration `20260611000000_setup_scheduled_rides.sql` contient un
+  `cron.schedule` avec l'URL de production et un secret placeholder. Sur le
+  staging, elle créerait un cron qui appelle la production toutes les 5 min.
+  `01_after_migrations.sql` supprime tout job `cron` dont la commande contient
+  `zaerjqchzqmcxqblkfkg` ou nommé `process-scheduled-rides`, puis vérifie
+  qu'aucune ligne ne subsiste.
+- La checklist staging impose désormais l'exécution des deux scripts et
+  interdit explicitement d'appliquer `setup-backups-cron.sql` et
+  `setup-scheduled-rides-cron.sql` sur le staging.
+
+### Impact produit
+- Aucun impact sur la production : les fichiers sont sous `supabase/staging/`
+  et ne sont pas appliqués automatiquement.
+- Le staging pourra être créé proprement et sans appel accidentel vers la
+  production.
+
+### Risques & rollback
+- **Ordre d'exécution** : `00_bootstrap_core.sql` doit être exécuté avant
+  `supabase db push` ; sinon la migration RLS échoue sur `profiles`.
+- **Cron** : si `01_after_migrations.sql` est oublié, un cron staging appellera
+  la production (secret invalide, mais bruit inutile). Le script est idempotent.
+- **Rollback** : `git revert 2cd816c` ; supprimer le dossier `supabase/staging/`
+  et revenir à l'ancienne procédure.
+
+### Tests / vérifications
+- [x] Relecture SQL des deux scripts (idempotence, rôles, `cron.unschedule`)
+- [x] Aucun secret réel dans les scripts
+- [x] Documentation staging mise à jour
+- [ ] Exécution réelle sur le projet Supabase staging — à faire à sa création
+
+---
+
 ## 2026-12-14 (98) — Accueil : slogan « chauffeurs vérifiés, véhicules sélectionnés »
 
 - **Commit** : `6b10f8a` (branche `main`, poussé sur `origin`)
