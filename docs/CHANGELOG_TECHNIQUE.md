@@ -42,6 +42,37 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-15 (103) — UI OTP : mentionner WhatsApp ou SMS
+
+- **Commit** : `f308858` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : ui
+- **Objectif** : les écrans d'inscription et de réinitialisation annonçaient encore un code « par SMS » alors que l'OTP tente désormais WhatsApp puis bascule sur SMS.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `components/passenger/RegisterScreen.tsx` | Textes « WhatsApp ou SMS » (avantages, sous-titre OTP, encart) |
+| `components/driver/DriverRegistrationScreen.tsx` | Sous-titre OTP, hint téléphone, encart |
+| `components/auth/ResetPasswordByPhonePage.tsx` | Bouton « Recevoir le code par WhatsApp ou SMS », consigne de saisie |
+
+### Description technique
+- Aucun changement de logique : uniquement les libellés affichés avant et pendant la vérification OTP.
+- Le canal réellement utilisé reste affiché par `PhoneVerificationStep` après l'envoi (`Code envoyé par WhatsApp` ou `SMS`).
+
+### Impact produit
+- L'utilisateur comprend que le code peut arriver par WhatsApp, avec SMS en secours.
+
+### Risques & rollback
+- Risque nul (texte).
+- **Rollback** : `git revert f308858`.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [ ] Vérification visuelle sur le site déployé après Vercel
+
+---
+
 ## 2026-12-15 (102) — OTP WhatsApp via EJ SMS avec fallback SMS
 
 - **Commit** : `22e1472` (branche `main`, poussé sur `origin`)
