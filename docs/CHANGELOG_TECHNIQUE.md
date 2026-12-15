@@ -42,6 +42,48 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-15 (101) — Staging : schéma consolidé pour le SQL Editor
+
+- **Commit** : `eee46ab` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : chore / docs
+- **Objectif** : permettre d'appliquer tout le schéma staging en un seul copier-coller dans le SQL Editor, sans CLI ni cron pointant vers la production.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/staging/02_schema_migrations.sql` | Copie consolidée des migrations (10 fichiers) sans le cron de production |
+| `docs/security/STAGING_SETUP.md` | Option SQL Editor recommandée sur Windows |
+
+### Description technique
+- Le fichier assemble, dans l'ordre :
+  - `20260611000000` (table `scheduled_rides` + index uniquement, **sans** extensions/cron) ;
+  - `20260811` (contrainte catégorie) ;
+  - `20261010`, `20261011000000`, `20261011000001`, `20261011000002` (colonnes chauffeur/présence/acompte) ;
+  - `20261012` (RLS `profiles` et `scheduled_rides`) ;
+  - `20261108` (table `emergency_alerts` + RLS + realtime) ;
+  - `20261109...` (nettoyages SOS, no-op sur base vide).
+- Aucune occurrence de l'URL de production, de `cron.schedule` ni de
+  `<NOUVEAU_CRON_SECRET>` n'a été trouvée dans le fichier consolidé.
+- `01_after_migrations.sql` reste utile comme vérification.
+
+### Impact produit
+- Aucun impact production.
+- Le staging peut être initialisé en deux collages SQL : `00_bootstrap_core.sql`
+  puis `02_schema_migrations.sql`.
+
+### Risques & rollback
+- **Dérive** : si une migration future est ajoutée, mettre à jour
+  `02_schema_migrations.sql` ou repasser par `supabase db push`.
+- **Rollback** : `git revert eee46ab` ; supprimer le fichier consolidé.
+
+### Tests / vérifications
+- [x] Fichier généré à partir des migrations du dépôt
+- [x] Aucun `cron.schedule`, aucune URL de production, aucun secret placeholder
+- [x] Exécution sur le staging à faire par l'utilisateur
+
+---
+
 ## 2026-12-15 (100) — Staging : RLS activée sur `kv_store_2eb02e52`
 
 - **Commit** : `14636ba` (branche `main`, poussé sur `origin`)
