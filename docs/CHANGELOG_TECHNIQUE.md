@@ -42,6 +42,45 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-15 (104) — Sécurité API : CORS, en-têtes et validation JSON (rapport ZAP)
+
+- **Commit** : `764c64a` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security
+- **Objectif** : corriger les alertes du scan ZAP API : CORS trop permissif, erreurs 500 sur entrées invalides, en-têtes de sécurité manquants, 404 HTML.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/functions/make-server-2eb02e52/index.ts` | CORS sans `*` hors origine autorisée, en-têtes de sécurité, validation JSON, 404 JSON, `onError` |
+| `supabase/functions/make-server-2eb02e52/*-routes.ts` | `.catch(() => ({}))` sur les lectures de corps JSON (59 occurrences) |
+| `supabase/functions/make-server-2eb02e52/app-version-routes.ts`, `ejpay-routes.ts`, `fcm-routes.ts` | 503/500 de service désactivé → 403 |
+
+### Description technique
+- **CORS (ZAP 10098, Medium)** : `origin` retourne `null` quand il n'y a pas d'origine ou qu'elle n'est pas autorisée. Plus d'`Access-Control-Allow-Origin: *` sur les réponses. Les origines autorisées reçoivent toujours leur propre origine.
+- **En-têtes (ZAP 10021, Low)** : `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` ajoutés sur toutes les réponses.
+- **Validation JSON** : middleware global qui rejette en `400` les corps JSON invalides ou non-objet ; les handlers utilisent `.catch(() => ({}))` pour les corps vides/malformés, évitant les `500` sur `SyntaxError`.
+- **404 JSON** : `app.notFound` renvoie `application/json` au lieu d'une page HTML.
+- **Services désactivés** : `/app/version` sans secret, `/ejpay/*` désactivé et FCM non configuré renvoient `403` au lieu de `503/500`.
+- **Erreurs non catchées** : `app.onError` renvoie un JSON générique sans stack.
+
+### Impact produit
+- Les clients légitimes (origines autorisées) ne sont pas impactés.
+- Les réponses d'erreur sont plus propres et moins bavardes.
+- Les cookies `__cf_bm` et certains en-têtes de cache proviennent de Cloudflare/Supabase et ne peuvent pas être modifiés par l'Edge Function : les alertes correspondantes seront documentées comme faux positifs externes.
+
+### Risques & rollback
+- Un client envoyant un corps JSON invalide reçoit désormais `400` au lieu de `500` ; comportement attendu.
+- **Rollback** : `git revert 764c64a` puis redéployer l'Edge Function.
+
+### Tests / vérifications
+- [x] Compilation frontend inchangée
+- [x] Remplacement mécanique des 59 `await c.req.json()`
+- [ ] Déploiement staging + nouveau scan ZAP API pour vérifier la disparition des alertes
+- [ ] Déploiement production après validation
+
+---
+
 ## 2026-12-15 (103) — UI OTP : mentionner WhatsApp ou SMS
 
 - **Commit** : `f308858` (branche `main`, poussé sur `origin`)
