@@ -42,6 +42,50 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-15 (105) — Sécurité : purge contrôlée des comptes de production
+
+- **Commit** : `fdb4eab` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / tooling
+- **Objectif** : permettre de supprimer les comptes de test de production tout en protégeant l'administrateur, avec dry-run et garde-fous.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `scripts/purge-production-users.mjs` | Script de suppression des comptes Auth hors liste protégée |
+| `package.json` | Script npm `security:purge-users` |
+| `docs/security/PRODUCTION_CLEANUP.md` | Runbook complet (prérequis, dry-run, apply, rollback) |
+
+### Description technique
+- **Dry-run par défaut** : aucune suppression sans `--apply`.
+- `--keep-email` obligatoire (ex. admin) ; les comptes `role=admin` sont aussi
+  conservés sauf `--delete-other-admins`.
+- `--allow-production` obligatoire pour `zaerjqchzqmcxqblkfkg`.
+- `--purge-kv` supprime en option les clés KV directes de chaque utilisateur
+  supprimé (`profile`, `passenger`, `driver`, `admin`, `user`, `loyalty`,
+  `fcm_token`, `fcm_user`).
+- Les courses, réservations et alertes SOS ne sont pas purgées par le script.
+- Pagination Auth limitée et clé `service_role` jamais affichée.
+
+### Impact produit
+- Aucun impact runtime ; outil opérationnel.
+- Permet de nettoyer la production avant l'ouverture aux 12 testeurs Play Store.
+
+### Risques & rollback
+- Suppression irréversible : dry-run obligatoire, production protégée, admin
+  protégé par email et rôle.
+- Penser à mettre à jour/supprimer les secrets GitHub `TEST_PASSENGER_*` si les
+  comptes A/B de production sont supprimés, sinon le CI échoue.
+- **Rollback** : restaurer la sauvegarde Auth/KV exportée avant l'opération.
+
+### Tests / vérifications
+- [x] `node --check` — OK
+- [x] Sans `--keep-email` — refus
+- [x] Production sans `--allow-production` — refus
+- [x] Dry-run à exécuter par l'utilisateur avec la clé `service_role`
+
+---
+
 ## 2026-12-15 (104) — Sécurité API : CORS, en-têtes et validation JSON (rapport ZAP)
 
 - **Commit** : `764c64a` (branche `main`, poussé sur `origin`)
