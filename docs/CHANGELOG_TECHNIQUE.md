@@ -42,6 +42,53 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-15 (102) — OTP WhatsApp via EJ SMS avec fallback SMS
+
+- **Commit** : `22e1472` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : feat / security
+- **Objectif** : rétablir l'envoi des codes OTP par WhatsApp, désormais disponible dans l'API EJ SMS v1.1, avec repli automatique sur le SMS EJ SMS.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/functions/make-server-2eb02e52/ej-sms-core.ts` | `sendEjWhatsAppOtp` + `getEjWhatsAppBalance` (mêmes identifiants OAuth, timeout 8 s) |
+| `supabase/functions/make-server-2eb02e52/otp-core.ts` | `sendOTPViaWhatsApp` (code jamais journalisé) |
+| `supabase/functions/make-server-2eb02e52/otp-routes.ts` | `channel: auto\|whatsapp\|sms` (défaut `auto`), fallback SMS, réponse `channel/fallback` |
+| `lib/otp-service.ts` | Type `OTPChannel`, réponse `channel/fallback/message` |
+| `components/PhoneVerificationStep.tsx` | Texte dynamique « envoyé par WhatsApp/SMS » |
+| `components/ForgotPasswordScreen.tsx` | Textes et toast selon le canal réel |
+| `components/auth/ResetPasswordByPhonePage.tsx` | Textes et toast selon le canal réel |
+| `docs/EJSMS_INTEGRATION.md` | Guide v1.1 : endpoints WhatsApp, crédits séparés, fallback, diagnostic |
+
+### Description technique
+- **API** : `POST https://api.ejsarl.cd/sms/whatsapp/otp` avec `{ msisdn, code, langue }`, scope `sms:send`, mêmes `EJSMS_CLIENT_ID` / `EJSMS_CLIENT_SECRET`. Aucun nouveau secret.
+- **Réponse synchrone** : `SENT` (accepté par WhatsApp) ou `FAILED` (aucun crédit débité) ; timeout de 8 s pour ne pas retarder le fallback.
+- **Chaîne OTP** : `channel` absent ou `auto` → WhatsApp puis SMS ; `whatsapp` → WhatsApp puis SMS ; `sms` → SMS seul. La réponse indique le canal réel et `fallback: true` si WhatsApp a échoué.
+- **Modèle** : `ej_sms_otp` (fr/en), catégorie AUTHENTICATION, déjà approuvé dans le dashboard EJ SMS. Les messages partent du numéro WhatsApp d'EJ SARL.
+- **Crédits** : les crédits WhatsApp AUTHENTICATION sont distincts des crédits SMS ; `getEjWhatsAppBalance` permet de les consulter côté code.
+- **UI** : l'écran d'inscription affiche le canal réel ; les écrans de réinitialisation utilisent des libellés WhatsApp/SMS.
+
+### Impact produit
+- Les OTP partent d'abord par WhatsApp pour les numéros éligibles, puis basculent automatiquement sur SMS.
+- Aucune régression SMS si WhatsApp échoue ou si le solde WhatsApp est vide.
+
+### Risques & rollback
+- **Solde WhatsApp vide** : chaque tentative renvoie `FAILED` puis le SMS prend le relais ; surveiller le solde AUTHENTICATION.
+- **Latence** : limitée à 8 s avant fallback.
+- **Expéditeur EJ SARL** : les messages WhatsApp ne portent pas le nom SmartCabb.
+- **Rollback** : `git revert 22e1472` puis redéployer l'Edge Function.
+
+### Tests / vérifications
+- [x] `npm run build` — OK
+- [x] `npx tsc --noEmit` — aucune nouvelle erreur sur les fichiers modifiés
+- [x] Aucun code OTP journalisé
+- [x] Documentation EJ SMS v1.1 mise à jour
+- [ ] Test réel WhatsApp sur un numéro de test après déploiement de l'Edge Function
+- [ ] Vérifier le solde WhatsApp AUTHENTICATION dans le dashboard EJ SMS
+
+---
+
 ## 2026-12-15 (101) — Staging : schéma consolidé pour le SQL Editor
 
 - **Commit** : `eee46ab` (branche `main`, poussé sur `origin`)
