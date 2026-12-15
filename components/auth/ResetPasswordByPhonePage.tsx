@@ -341,7 +341,7 @@ export function ResetPasswordByPhonePage() {
                     <span>Envoi...</span>
                   </div>
                 ) : (
-                  'Recevoir le code par SMS'
+                  'Recevoir le code par WhatsApp ou SMS'
                 )}
               </Button>
 
@@ -374,7 +374,7 @@ export function ResetPasswordByPhonePage() {
                   autoFocus
                 />
                 <p className="text-xs text-gray-500 mt-2 text-center">
-                  Entrez le code à 6 chiffres reçu par SMS
+                  Entrez le code à 6 chiffres reçu par WhatsApp ou SMS
                 </p>
               </div>
 

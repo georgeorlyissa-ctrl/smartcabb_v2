@@ -218,7 +218,7 @@ export function RegisterScreen() {
         {
           icon: <ShieldCheck className="h-[18px] w-[18px]" />,
           title: 'Numéro vérifié',
-          text: 'Chaque compte est confirmé par SMS pour protéger vos trajets.',
+          text: 'Chaque compte est confirmé par WhatsApp ou SMS pour protéger vos trajets.',
         },
         {
           icon: <CreditCard className="h-[18px] w-[18px]" />,
@@ -235,7 +235,7 @@ export function RegisterScreen() {
             <AuthEyebrow audience="passenger">Vérification</AuthEyebrow>
             <AuthHeading
               title="Confirmez votre numéro"
-              subtitle="Saisissez le code à 6 chiffres reçu par SMS pour activer votre compte."
+              subtitle="Saisissez le code à 6 chiffres reçu par WhatsApp ou SMS pour activer votre compte."
             />
             <div className="mt-5">
               <PhoneVerificationStep
@@ -404,7 +404,7 @@ export function RegisterScreen() {
               <div className="flex items-start gap-2.5 rounded-2xl bg-[#EFF6FF] px-3.5 py-3">
                 <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#007AFF]" />
                 <p className="text-[11.5px] leading-snug text-[#1E40AF]">
-                  Un code SMS à 6 chiffres vous sera demandé pour confirmer votre numéro.
+                  Un code à 6 chiffres vous sera envoyé par WhatsApp (ou par SMS en secours) pour confirmer votre numéro.
                 </p>
               </div>
 

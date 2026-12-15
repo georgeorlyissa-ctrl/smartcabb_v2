@@ -423,7 +423,7 @@ export function DriverRegistrationScreen() {
             <AuthEyebrow audience="driver">Vérification</AuthEyebrow>
             <AuthHeading
               title="Confirmez votre numéro"
-              subtitle="Saisissez le code à 6 chiffres reçu par SMS pour finaliser votre candidature."
+              subtitle="Saisissez le code à 6 chiffres reçu par WhatsApp ou SMS pour finaliser votre candidature."
             />
             <div className="mt-5">
               <PhoneVerificationStep
@@ -488,7 +488,7 @@ export function DriverRegistrationScreen() {
                 <AuthField
                   label="Téléphone"
                   htmlFor="phone"
-                  hint="Un code SMS confirmera ce numéro à la dernière étape."
+                  hint="Un code WhatsApp ou SMS confirmera ce numéro à la dernière étape."
                 >
                   <PhoneInput
                     id="phone"
@@ -865,7 +865,7 @@ export function DriverRegistrationScreen() {
                 <div className="flex items-start gap-2.5 rounded-2xl bg-[#EFF6FF] px-3.5 py-3">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#007AFF]" />
                   <p className="text-[11.5px] leading-snug text-[#1E40AF]">
-                    Un code SMS à 6 chiffres confirmera votre numéro avant l'envoi du dossier.
+                    Un code à 6 chiffres (WhatsApp ou SMS) confirmera votre numéro avant l'envoi du dossier.
                   </p>
                 </div>
 
