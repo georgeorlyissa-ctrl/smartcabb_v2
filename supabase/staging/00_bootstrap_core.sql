@@ -10,6 +10,10 @@ CREATE TABLE IF NOT EXISTS public.kv_store_2eb02e52 (
   value JSONB NOT NULL
 );
 
+-- RLS sans policy : anon/authenticated ne peuvent rien lire ni écrire.
+-- L'Edge Function utilise service_role, qui contourne RLS.
+ALTER TABLE public.kv_store_2eb02e52 ENABLE ROW LEVEL SECURITY;
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.kv_store_2eb02e52 TO service_role;
 
 -- 2. Table profils référencée par les policies RLS de 20261012
