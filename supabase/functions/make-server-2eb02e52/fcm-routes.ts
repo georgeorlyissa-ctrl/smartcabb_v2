@@ -41,7 +41,7 @@ app.post("/save-token", async (c) => {
     const auth = await requireUser(c);
     if (!auth.ok) return auth.response;
 
-    const { userId, token } = await c.req.json();
+    const { userId, token } = await c.req.json().catch(() => ({}));
 
     if (!userId || !token) {
       return c.json({ success: false, error: "userId et token requis" }, 400);
@@ -86,7 +86,7 @@ app.post("/register-driver-token", async (c) => {
     const auth = await requireUser(c);
     if (!auth.ok) return auth.response;
 
-    const { driverId, fcmToken, platform, appVersion } = await c.req.json();
+    const { driverId, fcmToken, platform, appVersion } = await c.req.json().catch(() => ({}));
 
     if (!driverId || !fcmToken) {
       return c.json({ success: false, error: "driverId et fcmToken requis" }, 400);
@@ -271,7 +271,7 @@ app.post("/register-passenger-token", async (c) => {
     const auth = await requireUser(c);
     if (!auth.ok) return auth.response;
 
-    const { passengerId, fcmToken } = await c.req.json();
+    const { passengerId, fcmToken } = await c.req.json().catch(() => ({}));
 
     if (!passengerId || !fcmToken) {
       return c.json({ success: false, error: "passengerId et fcmToken requis" }, 400);
@@ -364,7 +364,7 @@ app.post("/test-notification", async (c) => {
     const auth = await requireUser(c);
     if (!auth.ok) return auth.response;
 
-    const { userId } = await c.req.json();
+    const { userId } = await c.req.json().catch(() => ({}));
 
     if (!userId) {
       return c.json({ success: false, error: "userId requis" }, 400);
@@ -381,7 +381,7 @@ app.post("/test-notification", async (c) => {
       return c.json({ 
         success: false, 
         error: 'Firebase non configuré - Vérifiez FIREBASE_PROJECT_ID et FIREBASE_SERVICE_ACCOUNT_JSON' 
-      }, 500);
+      }, 403);
     }
 
     // Récupérer le token de l'utilisateur
@@ -441,7 +441,7 @@ app.post("/send", async (c) => {
     const auth = await requireAdmin(c);
     if (!auth.ok) return auth.response;
 
-    const { userId, title, body, data } = await c.req.json();
+    const { userId, title, body, data } = await c.req.json().catch(() => ({}));
 
     if (!userId || !title || !body) {
       return c.json({ success: false, error: "userId, title et body requis" }, 400);
@@ -501,7 +501,7 @@ app.post("/send-direct", async (c) => {
     const auth = await requireAdmin(c);
     if (!auth.ok) return auth.response;
 
-    const { token, title, body, data } = await c.req.json();
+    const { token, title, body, data } = await c.req.json().catch(() => ({}));
 
     if (!token || !title || !body) {
       return c.json({ success: false, error: "token, title et body requis" }, 400);
@@ -515,7 +515,7 @@ app.post("/send-direct", async (c) => {
       return c.json({ 
         success: false, 
         error: 'Firebase non configuré - Vérifiez FIREBASE_PROJECT_ID et FIREBASE_SERVICE_ACCOUNT_JSON' 
-      }, 500);
+      }, 403);
     }
 
     // Envoyer la notification directement
@@ -586,7 +586,7 @@ app.post("/broadcast", async (c) => {
     const auth = await requireAdmin(c);
     if (!auth.ok) return auth.response;
 
-    const { title, message, target } = await c.req.json();
+    const { title, message, target } = await c.req.json().catch(() => ({}));
 
     if (!title || !message) {
       return c.json({ success: false, error: "title et message requis" }, 400);

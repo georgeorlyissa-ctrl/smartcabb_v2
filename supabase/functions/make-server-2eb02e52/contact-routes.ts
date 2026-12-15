@@ -114,7 +114,7 @@ app.post("/mark-read", async (c) => {
     const auth = await requireAdmin(c);
     if (!auth.ok) return auth.response;
 
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const { messageKey } = body;
     if (!messageKey) {
       return c.json({ success: false, error: "messageKey requis" }, 400);

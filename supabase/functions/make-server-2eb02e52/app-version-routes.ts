@@ -84,7 +84,7 @@ app.post("/version", async (c) => {
     // Refus sécurisé : route fermée tant que le secret n'est pas configuré côté Supabase
     if (!UPDATE_SECRET) {
       console.error("❌ APK_UPDATE_SECRET non configuré - mise à jour de version refusée");
-      return c.json({ success: false, error: "Mise à jour désactivée" }, 503);
+      return c.json({ success: false, error: "Mise à jour désactivée" }, 403);
     }
 
     const key = (c.req.header("x-update-key") ?? "").trim();
@@ -92,7 +92,7 @@ app.post("/version", async (c) => {
       return c.json({ success: false, error: "Accès refusé" }, 401);
     }
 
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     if (!body?.version || typeof body.version !== "string") {
       return c.json({ success: false, error: "Champ version requis" }, 400);
     }

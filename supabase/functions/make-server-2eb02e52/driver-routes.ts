@@ -219,7 +219,7 @@ app.post("/toggle-online-status", async (c) => {
     }
 
     const driverId = user.id;
-    const { isOnline, location } = await c.req.json();
+    const { isOnline, location } = await c.req.json().catch(() => ({}));
 
     console.log(`🔄 [DRIVERS/TOGGLE-ONLINE] ${driverId} → ${isOnline ? "EN LIGNE" : "HORS LIGNE"}`);
 
@@ -398,7 +398,7 @@ app.post("/:driverId/balance", async (c) => {
     if (!auth.ok) return auth.response;
 
     const driverId = c.req.param("driverId");
-    const { operation, amount } = await c.req.json();
+    const { operation, amount } = await c.req.json().catch(() => ({}));
 
     if (!operation || typeof amount !== "number" || amount <= 0) {
       return c.json({ success: false, error: "Paramètres invalides" }, 400);
@@ -462,7 +462,7 @@ app.post("/:driverId/wallet/recharge", async (c) => {
 
   try {
     const driverId = c.req.param("driverId");
-    const { amount } = await c.req.json();
+    const { amount } = await c.req.json().catch(() => ({}));
 
     console.log(`💳 [DRIVERS/RECHARGE] ${driverId}: +${amount} CDF`);
 
@@ -539,7 +539,7 @@ app.post("/:driverId/wallet/withdraw", async (c) => {
     const auth = await requireOwnerOrAdmin(c, driverId);
     if (!auth.ok) return auth.response;
 
-    const { amount } = await c.req.json();
+    const { amount } = await c.req.json().catch(() => ({}));
 
     console.log(`💸 [DRIVERS/WITHDRAW] ${driverId}: -${amount} CDF`);
 
@@ -688,7 +688,7 @@ app.get("/:driverId", async (c) => {
 
 app.post("/signup", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const {
       full_name, phone, password,
       vehicleMake, vehicleModel, vehiclePlate,
@@ -912,7 +912,7 @@ app.post("/:driverId/update", async (c) => {
     const auth = await requireOwnerOrAdmin(c, driverId);
     if (!auth.ok) return auth.response;
 
-    const updates = await c.req.json();
+    const updates = await c.req.json().catch(() => ({}));
     // 🔒 Un conducteur ne peut PAS modifier lui-même son statut d'approbation,
     // ses soldes, sa note ou ses compteurs : ces champs sont réservés à l'admin.
     if (roleOf(auth.user) !== "admin" && updates && typeof updates === "object") {
@@ -1031,7 +1031,7 @@ app.post("/:driverId/status", async (c) => {
     const auth = await requireOwnerOrAdmin(c, driverId);
     if (!auth.ok) return auth.response;
 
-    const { status, location } = await c.req.json();
+    const { status, location } = await c.req.json().catch(() => ({}));
 
     if (!status || !["online", "offline"].includes(status)) {
       return c.json({ success: false, error: "Statut invalide. Utilisez 'online' ou 'offline'" }, 400);
@@ -1148,7 +1148,7 @@ app.post("/:driverId/status", async (c) => {
 
 app.post("/delete-user-by-phone", async (c) => {
   try {
-    const { phone, otpToken } = await c.req.json();
+    const { phone, otpToken } = await c.req.json().catch(() => ({}));
     if (!phone) return c.json({ success: false, error: "Téléphone requis" }, 400);
 
     const normalizedPhone = normalizePhoneNumber(phone);
@@ -1289,7 +1289,7 @@ app.post("/:driverId/location", async (c) => {
     const auth = await requireOwnerOrAdmin(c, driverId);
     if (!auth.ok) return auth.response;
 
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const lat = body.lat ?? body.latitude;
     const lng = body.lng ?? body.longitude;
 
@@ -1328,7 +1328,7 @@ app.post("/:driverId/location", async (c) => {
 // ─── POST /update-driver-location — Endpoint alternatif de localisation ───────
 app.post("/update-driver-location", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const driverId = body.driverId;
     // 🔒 Seul le conducteur (ou un admin) peut publier sa position.
     const auth = await requireOwnerOrAdmin(c, driverId);

@@ -210,7 +210,7 @@ app.post("/redeem", async (c) => {
     const auth = await requireUser(c);
     if (!auth.ok) return auth.response;
 
-    const { passengerId, points, category, discount } = await c.req.json();
+    const { passengerId, points, category, discount } = await c.req.json().catch(() => ({}));
 
     if (!passengerId || !points) return c.json({ success: false, error: "passengerId et points requis" }, 400);
     if (roleOf(auth.user) !== "admin" && String(auth.user.id) !== String(passengerId)) {
@@ -285,7 +285,7 @@ app.post("/apply", async (c) => {
     const auth = await requireUser(c);
     if (!auth.ok) return auth.response;
 
-    const { redeemCode, ridePrice } = await c.req.json();
+    const { redeemCode, ridePrice } = await c.req.json().catch(() => ({}));
     if (!redeemCode) return c.json({ success: false, error: "Code requis" }, 400);
     const quota = await consumeRateLimit("loyalty_apply_15m", String(auth.user.id), 20, 15 * 60 * 1000);
     if (!quota.allowed) {

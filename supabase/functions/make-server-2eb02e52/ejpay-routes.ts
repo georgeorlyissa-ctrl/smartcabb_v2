@@ -439,7 +439,7 @@ app.post("/collect", async (c) => {
         success: false,
         error: "Paiement Ejpay désactivé",
         code: "EJPAY_DISABLED",
-      }, 503);
+      }, 403);
     }
 
     const body = await c.req.json().catch(() => ({}));
@@ -788,7 +788,7 @@ app.post("/payout", async (c) => {
       return c.json({ success: false, error: "Non autorisé" }, 401);
     }
     if (!(await ejpayEnabled())) {
-      return c.json({ success: false, error: "Paiement Ejpay désactivé", code: "EJPAY_DISABLED" }, 503);
+      return c.json({ success: false, error: "Paiement Ejpay désactivé", code: "EJPAY_DISABLED" }, 403);
     }
 
     const body = await c.req.json().catch(() => ({}));

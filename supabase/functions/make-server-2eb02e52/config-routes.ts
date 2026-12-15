@@ -161,7 +161,7 @@ app.post("/update", async (c) => {
     const auth = await requireAdmin(c);
     if (!auth.ok) return auth.response;
 
-    const { config } = await c.req.json();
+    const { config } = await c.req.json().catch(() => ({}));
     if (!config || typeof config !== "object") {
       return c.json({ success: false, error: "Payload config invalide" }, 400);
     }

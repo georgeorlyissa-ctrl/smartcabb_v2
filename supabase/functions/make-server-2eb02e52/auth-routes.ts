@@ -82,7 +82,7 @@ function normalizeEmail(email: string): string {
 
 app.post("/signup", rateLimiter(), async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const { email, password, phone, name, full_name, fullName, role } = body;
     const resolvedName = full_name || fullName || name || "Utilisateur";
     const normalizedRole = String(role || "passenger").toLowerCase();
@@ -239,7 +239,7 @@ app.post("/signup", rateLimiter(), async (c) => {
 
 app.post("/login", rateLimiter(), async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const { identifier, email, password } = body;
     const userIdentifier = identifier || email;
 
@@ -362,7 +362,7 @@ app.post("/logout", async (c) => {
 
 app.post("/delete-user-by-phone", async (c) => {
   try {
-    const { phone, otpToken } = await c.req.json();
+    const { phone, otpToken } = await c.req.json().catch(() => ({}));
     if (!phone) return c.json({ success: false, error: "Téléphone requis" }, 400);
 
     const normalizedPhone = normalizePhoneNumber(phone);
@@ -422,7 +422,7 @@ app.post("/check-phone-exists", async (c) => {
       return c.json({ success: false, exists: false, error: "Trop de vérifications. Réessayez plus tard." }, 429);
     }
 
-    const { phoneNumber } = await c.req.json();
+    const { phoneNumber } = await c.req.json().catch(() => ({}));
     const normalizedPhone = normalizePhoneNumber(phoneNumber);
     if (!normalizedPhone) {
       return c.json({ success: false, exists: false, error: "Format de numéro invalide" }, 400);
@@ -461,7 +461,7 @@ app.post("/check-phone-exists", async (c) => {
 
 app.post("/reset-password-phone", async (c) => {
   try {
-    const { phoneNumber, otpToken, newPassword } = await c.req.json();
+    const { phoneNumber, otpToken, newPassword } = await c.req.json().catch(() => ({}));
 
     if (!newPassword || newPassword.length < 8 || !/[A-Za-z]/.test(newPassword) || !/\d/.test(newPassword)) {
       return c.json({

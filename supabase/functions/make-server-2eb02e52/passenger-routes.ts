@@ -209,7 +209,7 @@ app.post("/:id/favorites", async (c) => {
     const auth = await requireOwnerOrAdmin(c, id);
     if (!auth.ok) return auth.response;
 
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     console.log(`➕ [PASSENGERS/FAVORITES-ADD] ${id}:`, body);
 
     const favorites: any[] = await kvGet(`favorites:${id}`) || [];
@@ -242,7 +242,7 @@ app.put("/:id/favorites/:favId", async (c) => {
     const auth = await requireOwnerOrAdmin(c, id);
     if (!auth.ok) return auth.response;
 
-    const updates = await c.req.json();
+    const updates = await c.req.json().catch(() => ({}));
     console.log(`✏️ [PASSENGERS/FAVORITES-UPDATE] ${id} / ${favId}`);
 
     const favorites: any[] = await kvGet(`favorites:${id}`) || [];
@@ -290,7 +290,7 @@ app.post("/update/:id", async (c) => {
     const auth = await requireOwnerOrAdmin(c, id);
     if (!auth.ok) return auth.response;
 
-    const updates = await c.req.json();
+    const updates = await c.req.json().catch(() => ({}));
     // Un passager ne peut pas modifier lui-même son solde ni son rôle.
     if (roleOf(auth.user) !== "admin" && updates && typeof updates === "object") {
       for (const key of ["id", "role", "walletBalance", "balance", "creditBalance", "blocked", "blockedUntil"]) {
@@ -334,7 +334,7 @@ app.post("/:id/wallet/recharge", async (c) => {
 
   try {
     const id = c.req.param("id");
-    const { amount } = await c.req.json();
+    const { amount } = await c.req.json().catch(() => ({}));
     console.log(`💳 [PASSENGERS/WALLET-RECHARGE] ${id}: +${amount} CDF`);
 
     if (typeof amount !== "number" || amount <= 0) {
@@ -377,7 +377,7 @@ app.post("/:id/wallet/debit", async (c) => {
     const auth = await requireOwnerOrAdmin(c, id);
     if (!auth.ok) return auth.response;
 
-    const { amount, reason } = await c.req.json();
+    const { amount, reason } = await c.req.json().catch(() => ({}));
 
     if (typeof amount !== "number" || amount <= 0) {
       return c.json({ success: false, error: "Montant invalide" }, 400);

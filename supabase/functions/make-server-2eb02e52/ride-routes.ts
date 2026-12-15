@@ -919,7 +919,7 @@ app.post("/create", async (c) => {
   console.log("🚨🚨🚨 POST /rides/create APPELÉE ! 🚨🚨🚨");
   
   try {
-    const rideData = await c.req.json();
+    const rideData = await c.req.json().catch(() => ({}));
     // 🔒 Création de course : session passager réelle. Un utilisateur ne peut
     // créer une course que pour lui-même (ou un admin pour un autre passager).
     const createAuth = await requireUser(c);
@@ -2014,7 +2014,7 @@ function getCategoryName(category: string): string {
 // ============================================
 app.post("/accept", async (c) => {
   try {
-    const { rideId, driverId, driverName, driverPhone, driverVehicle, driverRating } = await c.req.json();
+    const { rideId, driverId, driverName, driverPhone, driverVehicle, driverRating } = await c.req.json().catch(() => ({}));
 
     // 🔒 Seul le conducteur lui-même (ou un admin) peut accepter une course.
     const auth = await requireAnyOwnerOrAdmin(c, [driverId]);
@@ -2324,7 +2324,7 @@ app.post("/accept", async (c) => {
 // ============================================
 app.post("/decline", async (c) => {
   try {
-    const { rideId, driverId } = await c.req.json();
+    const { rideId, driverId } = await c.req.json().catch(() => ({}));
 
     // 🔒 Seul le conducteur concerné (ou un admin) peut refuser.
     const auth = await requireAnyOwnerOrAdmin(c, [driverId]);
@@ -2373,7 +2373,7 @@ app.post("/decline", async (c) => {
 // ============================================
 app.post("/arrived", async (c) => {
   try {
-    const { rideId, driverId } = await c.req.json();
+    const { rideId, driverId } = await c.req.json().catch(() => ({}));
 
     // 🔒 Conducteur assigné (ou admin) uniquement.
     const auth = await requireAnyOwnerOrAdmin(c, [driverId]);
@@ -2440,7 +2440,7 @@ const CONFIRMATION_CODE_REQUIRED =
 
 app.post("/start", async (c) => {
   try {
-    const { rideId, driverId, confirmationCode } = await c.req.json();
+    const { rideId, driverId, confirmationCode } = await c.req.json().catch(() => ({}));
 
     // 🔒 Conducteur assigné (ou admin) uniquement.
     const auth = await requireAnyOwnerOrAdmin(c, [driverId]);
@@ -2490,7 +2490,7 @@ app.post("/start", async (c) => {
 // ============================================
 app.post("/cancel", async (c) => {
   try {
-    const { rideId, passengerId, driverId, reason, cancelledBy } = await c.req.json();
+    const { rideId, passengerId, driverId, reason, cancelledBy } = await c.req.json().catch(() => ({}));
     
     console.log(`🚫 Demande d'annulation de course ${rideId} par ${cancelledBy}`);
     
@@ -3049,7 +3049,7 @@ app.get("/admin/fraud-signals", async (c) => {
 // ============================================
 app.post("/activate-billing", async (c) => {
   try {
-    const { rideId, waitingTimeFrozen } = await c.req.json();
+    const { rideId, waitingTimeFrozen } = await c.req.json().catch(() => ({}));
     
     if (!isValidUUID(rideId)) {
       return c.json({ success: false, error: "ID course invalide" }, 400);
@@ -3088,7 +3088,7 @@ app.post("/activate-billing", async (c) => {
 app.post("/:id/update", async (c) => {
   try {
     const rideId = c.req.param('id');
-    const updates = await c.req.json();
+    const updates = await c.req.json().catch(() => ({}));
     if (!isValidUUID(rideId)) {
       return c.json({ success: false, error: "ID course invalide" }, 400);
     }
@@ -3128,7 +3128,7 @@ app.post("/:id/update", async (c) => {
 // ============================================
 app.post("/complete", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const { rideId, endLocation } = body;
     // ✅ FIX : accepter actualCost OU totalCost OU finalPrice (multi-sources frontend)
     let actualCost: number | undefined =
@@ -3369,7 +3369,7 @@ app.post("/complete", async (c) => {
 app.post("/:id/complete", async (c) => {
   try {
     const rideId = c.req.param('id');
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const { driverId } = body;
     // ✅ FIX : accepter actualCost OU totalCost OU finalPrice
     let actualCost: number | undefined =
@@ -3741,7 +3741,7 @@ app.get("/driver/:driverId/rides", async (c) => {
 // ============================================
 app.post("/rate", async (c) => {
   try {
-    const { rideId, driverId, passengerId, rating, comment, tags } = await c.req.json();
+    const { rideId, driverId, passengerId, rating, comment, tags } = await c.req.json().catch(() => ({}));
 
     // 🔒 Seul le passager de la course (ou un admin) peut noter.
     const auth = await requireAnyOwnerOrAdmin(c, [passengerId]);
@@ -4120,7 +4120,7 @@ app.post("/process-scheduled", async (c) => {
 app.post("/:id/incident", async (c) => {
   try {
     const rideId = c.req.param("id");
-    const { reporterType, reporterId, kind, comment, lat, lng } = await c.req.json();
+    const { reporterType, reporterId, kind, comment, lat, lng } = await c.req.json().catch(() => ({}));
 
     if (!isValidUUID(rideId)) {
       return c.json({ success: false, error: "ID de course invalide" }, 400);
@@ -4436,7 +4436,7 @@ app.post("/:id/meter", async (c) => {
     const auth = await requireAdmin(c);
     if (!auth.ok) return auth.response;
 
-    const { action, reason, adminId, adminName } = await c.req.json();
+    const { action, reason, adminId, adminName } = await c.req.json().catch(() => ({}));
     if (!isValidUUID(rideId)) {
       return c.json({ success: false, error: "ID course invalide" }, 400);
     }
@@ -4511,7 +4511,7 @@ app.post("/:id/meter", async (c) => {
 app.post("/:id/transfer/propose", async (c) => {
   try {
     const rideId = c.req.param("id");
-    const { toDriverId, reason, adminId, adminName } = await c.req.json();
+    const { toDriverId, reason, adminId, adminName } = await c.req.json().catch(() => ({}));
     if (!isValidUUID(rideId) || !toDriverId) {
       return c.json({ success: false, error: "Paramètres invalides" }, 400);
     }
@@ -4611,7 +4611,7 @@ app.post("/:id/transfer/propose", async (c) => {
 app.post("/:id/transfer/accept", async (c) => {
   try {
     const rideId = c.req.param("id");
-    const { driverId } = await c.req.json();
+    const { driverId } = await c.req.json().catch(() => ({}));
     if (!isValidUUID(rideId) || !driverId) {
       return c.json({ success: false, error: "Paramètres invalides" }, 400);
     }
@@ -4686,7 +4686,7 @@ app.post("/:id/transfer/accept", async (c) => {
 app.post("/:id/transfer/decline", async (c) => {
   try {
     const rideId = c.req.param("id");
-    const { driverId } = await c.req.json();
+    const { driverId } = await c.req.json().catch(() => ({}));
     if (!isValidUUID(rideId) || !driverId) {
       return c.json({ success: false, error: "Paramètres invalides" }, 400);
     }
@@ -4765,7 +4765,7 @@ app.post("/admin-process-one", async (c) => {
     const auth = await requireAdmin(c);
     if (!auth.ok) return auth.response;
 
-    const { scheduledRideId, mode } = await c.req.json();
+    const { scheduledRideId, mode } = await c.req.json().catch(() => ({}));
     if (!scheduledRideId || (mode !== "preassigned" && mode !== "automatch")) {
       return c.json({ success: false, error: "scheduledRideId et mode (preassigned|automatch) requis" }, 400);
     }

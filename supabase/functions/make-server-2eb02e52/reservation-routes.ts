@@ -247,7 +247,7 @@ app.post("/:id/assign", async (c) => {
     if (!auth.ok) return auth.response;
 
     const id = c.req.param("id");
-    const { driverId, driverName } = await c.req.json();
+    const { driverId, driverName } = await c.req.json().catch(() => ({}));
     if (!driverId) return c.json({ success: false, error: "driverId requis" }, 400);
 
     const { data: ride, error: rideErr } = await sbAdmin()
@@ -350,7 +350,7 @@ app.post("/:id/admin-status", async (c) => {
     if (!auth.ok) return auth.response;
 
     const id = c.req.param("id");
-    const { status } = await c.req.json();
+    const { status } = await c.req.json().catch(() => ({}));
     if (status !== "cancelled" && status !== "completed") {
       return c.json({ success: false, error: "Statut invalide" }, 400);
     }
@@ -490,7 +490,7 @@ app.get("/driver/:driverId", async (c) => {
 app.post("/:id/driver-status", async (c) => {
   try {
     const id = c.req.param("id");
-    const { driverId, status } = await c.req.json();
+    const { driverId, status } = await c.req.json().catch(() => ({}));
     if (!driverId || (status !== "accepted" && status !== "declined")) {
       return c.json({ success: false, error: "Paramètres invalides" }, 400);
     }
@@ -523,7 +523,7 @@ app.post("/:id/driver-status", async (c) => {
 app.post("/:id/presence", async (c) => {
   try {
     const id = c.req.param("id");
-    const { driverId } = await c.req.json();
+    const { driverId } = await c.req.json().catch(() => ({}));
     if (!driverId) return c.json({ success: false, error: "driverId requis" }, 400);
 
     const { data: ride, error } = await sbAdmin()
@@ -624,7 +624,7 @@ app.post("/:id/confirm-deposit", async (c) => {
 // que la réservation est enregistrée). Persiste l'accusé pour la cloche.
 app.post("/notify-created", async (c) => {
   try {
-    const { rideId } = await c.req.json();
+    const { rideId } = await c.req.json().catch(() => ({}));
     if (!rideId) return c.json({ success: false, error: "rideId requis" }, 400);
 
     const { data: ride, error } = await sbAdmin()

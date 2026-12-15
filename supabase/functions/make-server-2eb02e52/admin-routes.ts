@@ -793,7 +793,7 @@ app.get("/reports/financial", async (c) => {
 // ─── POST /reports/generate — Générer un rapport depuis le KV store ──────────
 app.post("/reports/generate", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const { startDate, endDate } = body;
 
     if (!startDate || !endDate) {
@@ -994,7 +994,7 @@ app.get("/revenue", async (c) => {
 // ─── POST /log-event — Journalisation des événements ──────────────────────────
 app.post("/log-event", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const { type, data, actor } = body;
 
     if (!type) return c.json({ success: false, error: "type required" }, 400);
@@ -1895,7 +1895,7 @@ app.delete("/drivers/:driverId", async (c) => {
 app.post("/drivers/:driverId/set-online-status", async (c) => {
   try {
     const driverId = c.req.param("driverId");
-    const { isOnline } = await c.req.json() as { isOnline: boolean };
+    const { isOnline } = await c.req.json().catch(() => ({})) as { isOnline: boolean };
 
     console.log(`🔧 [ADMIN/SET-ONLINE-STATUS] ${driverId} → ${isOnline ? "EN LIGNE" : "HORS LIGNE"}`);
 

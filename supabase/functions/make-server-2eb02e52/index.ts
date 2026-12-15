@@ -82,8 +82,11 @@ function isAllowedOrigin(origin: string): boolean {
 
 app.use('*', cors({
   origin: (origin) => {
-    if (!origin) return '*';
-    return isAllowedOrigin(origin) ? origin : '';
+    // Pas d'en-tête ACAO si la requête ne vient pas d'une origine autorisée.
+    // Les clients natifs/curl n'ont pas besoin de CORS ; renvoyer "*" exposait
+    // inutilement les réponses à des sites tiers (alerte ZAP 10098).
+    if (!origin) return null;
+    return isAllowedOrigin(origin) ? origin : null;
   },
   allowHeaders: [
     'Content-Type',
@@ -115,6 +118,53 @@ app.options('*', (c) => {
   };
   if (origin && isAllowedOrigin(origin)) headers['Access-Control-Allow-Origin'] = origin;
   return new Response(null, { status: 204, headers });
+});
+
+// ✅ En-têtes de sécurité sur toutes les réponses, y compris les erreurs 401/403/404.
+app.use('*', async (c, next) => {
+  await next();
+  try {
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('X-Frame-Options', 'DENY');
+    c.header('Referrer-Policy', 'no-referrer');
+  } catch {
+    // Réponse déjà finalisée : ignorer.
+  }
+});
+
+// ✅ Rejet propre des corps JSON invalides (400 au lieu de 500 dans les handlers).
+// Les webhooks lisent leur clone brut : le clone ne consomme pas le corps original.
+app.use('*', async (c, next) => {
+  const method = c.req.method.toUpperCase();
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return next();
+  const contentType = (c.req.header('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) return next();
+
+  let raw = '';
+  try {
+    raw = await c.req.raw.clone().text();
+  } catch {
+    return c.json({ success: false, error: 'Corps de requête illisible' }, 400);
+  }
+  if (raw.trim() === '') return next();
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return c.json({ success: false, error: 'Corps JSON invalide : objet attendu' }, 400);
+    }
+  } catch {
+    return c.json({ success: false, error: 'JSON invalide' }, 400);
+  }
+  return next();
+});
+
+// ✅ 404 JSON (évite les pages HTML pour les routes inconnues de la fonction).
+app.notFound((c) => c.json({ success: false, error: 'Route introuvable' }, 404));
+
+// ✅ Erreurs non catchées : réponse JSON générique, jamais de stack.
+app.onError((err, c) => {
+  console.error('❌ [UNHANDLED]', err instanceof Error ? err.message : err);
+  return c.json({ success: false, error: 'Erreur interne du serveur' }, 500);
 });
 
 // ✅ NORMALISATION DES ERREURS 500 — ne jamais renvoyer un message interne

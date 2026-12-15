@@ -27,7 +27,7 @@ app.post("/purge-user-by-email", async (c) => {
     const auth = await requireAdmin(c);
     if (!auth.ok) return auth.response;
 
-    const { email } = await c.req.json();
+    const { email } = await c.req.json().catch(() => ({}));
     
     if (!email) {
       return c.json({ 
@@ -128,7 +128,7 @@ app.post("/purge-user-by-email", async (c) => {
 // l'ancien compte si l'email existe déjà
 app.post("/create-admin-with-purge", async (c) => {
   try {
-    const body = await c.req.json();
+    const body = await c.req.json().catch(() => ({}));
     const { email, password, fullName, adminSecret } = body;
     
     // 🔒 Protégé par le secret de création admin (seul le propriétaire peut créer des admins)
