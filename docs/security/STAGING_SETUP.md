@@ -57,8 +57,10 @@ Le staging doit être **isolé** :
    `kv_store_2eb02e52` et `profiles` (absentes des migrations, car créées
    directement en production) avant les policies RLS.
 4. Appliquer les migrations du dépôt (`supabase/migrations/*.sql`) :
-   - soit via le SQL Editor, dans l'ordre des fichiers ;
-   - soit via la CLI :
+   - **Option SQL Editor (recommandée sur Windows)** : exécuter
+     `supabase/staging/02_schema_migrations.sql`, copie consolidée des
+     migrations (sans le cron de production) ;
+   - **Option CLI** :
      ```bash
      supabase link --project-ref <ref-staging>
      supabase db push
@@ -71,6 +73,8 @@ Le staging doit être **isolé** :
    `20260611000000_setup_scheduled_rides.sql` crée un cron qui pointe vers
    **la production** avec un secret placeholder. Le script supprime tout cron
    référencant `zaerjqchzqmcxqblkfkg` ou nommé `process-scheduled-rides`.
+   (Sans objet si l'option SQL Editor consolidée a été utilisée, mais le
+   script reste une vérification utile.)
 6. Vérifier que les tables `kv_store_2eb02e52`, `profiles`, `scheduled_rides`
    et `emergency_alerts` existent.
 7. **Ne pas appliquer** `supabase/setup-backups-cron.sql` ni
