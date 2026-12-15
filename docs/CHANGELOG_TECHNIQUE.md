@@ -42,6 +42,50 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-15 (107) — Web : polices auto-hébergées, CSP et COOP
+
+- **Commit** : `21b1118` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / perf
+- **Objectif** : corriger les alertes Medium/Low du scan ZAP web (SRI Google Fonts, CSP unsafe-inline, COOP).
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `index.html` | Suppression preconnect/Google Fonts, ajout `/fonts/fonts.css` |
+| `public/fonts/*` | 6 fichiers woff2 + `fonts.css` (Montserrat, Poppins, Inter — subset latin) |
+| `vercel.json` | CSP `style-src 'self'` + `style-src-elem/attr`, `font-src 'self' data:`, COOP `same-origin` |
+| `docs/security/ZAP_WEB_SCAN_2026-12-15.md` | Rapport du scan web |
+| `docs/security/OWASP_REVIEW_PLAN.md` | Résultat du scan web |
+
+### Description technique
+- Les polices Google Fonts (Montserrat, Poppins, Inter ; poids utilisés) sont
+  désormais servies localement depuis `/fonts/` (sous-ensemble latin, ~124 Ko).
+- Plus aucune feuille de style externe : suppression de l'alerte SRI.
+- CSP : `style-src 'self'` avec `style-src-elem 'self' 'unsafe-inline'` et
+  `style-src-attr 'unsafe-inline'` pour les styles React ; `font-src 'self' data:`.
+- `Cross-Origin-Opener-Policy` passe de `same-origin-allow-popups` à `same-origin`.
+
+### Impact produit
+- Suppression d'une dépendance réseau externe (fonts.googleapis.com) : meilleure
+  confidentialité et chargement plus fiable.
+- Aucun changement visuel attendu (mêmes familles, mêmes poids).
+
+### Risques & rollback
+- **Polices** : si un glyphe hors latin manque (langue rare), revenir à Google
+  Fonts ou ajouter le subset concerné.
+- **CSP** : navigateurs très anciens sans `style-src-elem/attr` pourraient
+  bloquer les styles inline ; cible WebView/Chrome moderne.
+- **Rollback** : `git revert 21b1118`.
+
+### Tests / vérifications
+- [x] `npm run build` — OK, polices copiées dans `dist/fonts/`
+- [x] `vercel.json` JSON valide
+- [ ] Vérification des en-têtes après déploiement Vercel staging
+- [ ] Recette visuelle rapide (accueil + app)
+
+---
+
 ## 2026-12-15 (106) — Sécurité : CORP et clôture du scan ZAP API
 
 - **Commit** : `5d07f1e` (branche `main`, poussé sur `origin`)

@@ -90,6 +90,9 @@
 - **Résultat scan API du 2026-12-15** : 0 High, 0 Medium, 4 Low externes
   (cookie Cloudflare `__cf_bm`, CORP corrigé, content-type passerelle),
   5 Info. Détail et risques acceptés : `docs/security/ZAP_API_SCAN_2026-12-15.md`.
+- **Scan web du 2026-12-15** : 0 High, 5 Medium (SRI/CSP/COOP corrigés ou
+  atténués, CORS statique Vercel et Proxy Disclosure externes, faux positif
+  Bypassing 403), 1 Low, 6 Info. Détail : `docs/security/ZAP_WEB_SCAN_2026-12-15.md`.
 
 ## 4. Comptes de test
 
