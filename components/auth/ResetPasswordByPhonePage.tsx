@@ -114,7 +114,9 @@ export function ResetPasswordByPhonePage() {
         console.log('✅ Code OTP envoyé');
         setPhoneNumber(normalizedPhone);
         setStep('otp');
-        toast.success(`Code envoyé au ${normalizedPhone}`);
+        toast.success(
+          `Code envoyé par ${result.channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} au ${normalizedPhone}`,
+        );
       } else {
         toast.error(result.error || 'Erreur lors de l\'envoi du code');
       }
@@ -291,7 +293,7 @@ export function ResetPasswordByPhonePage() {
               {step === 'password' && <LockIcon className="w-8 h-8 text-white" />}
             </div>
             <h1 className="text-2xl mb-2">
-              {step === 'phone' && 'Réinitialisation par SMS'}
+              {step === 'phone' && 'Réinitialisation par WhatsApp ou SMS'}
               {step === 'otp' && 'Vérification du code'}
               {step === 'password' && 'Nouveau mot de passe'}
             </h1>

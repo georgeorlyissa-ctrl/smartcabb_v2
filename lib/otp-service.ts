@@ -3,17 +3,20 @@ import { projectId, publicAnonKey } from '../utils/supabase/info';
 /**
  * 🔐 SERVICE OTP CLIENT - SMARTCABB
  * Envoie et vérifie les codes OTP via le backend (/otp/send, /otp/verify)
- * Canal : SMS via EJ SMS (EJSARL)
- * @version 2.0.0
+ * Canal : WhatsApp via EJ SMS puis fallback SMS (EJSARL)
+ * @version 2.1.0
  */
 
 const OTP_API_URL = `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/otp`;
 
 export type OTPPurpose = 'registration' | 'reset-password' | 'login';
+export type OTPChannel = 'auto' | 'sms' | 'whatsapp';
 
 export interface SendOTPResult {
   success: boolean;
-  channel?: 'sms';
+  channel?: 'sms' | 'whatsapp';
+  fallback?: boolean;
+  message?: string;
   error?: string;
   retryAfterSeconds?: number;
 }
@@ -25,11 +28,15 @@ export interface VerifyOTPResult {
 }
 
 /**
- * Demande l'envoi d'un code OTP par SMS (EJ SMS)
+ * Demande l'envoi d'un code OTP.
+ * - channel "auto" (défaut) : WhatsApp puis fallback SMS
+ * - channel "sms" : SMS uniquement
+ * - channel "whatsapp" : WhatsApp puis fallback SMS
  */
 export async function sendOTPCode(
   phone: string,
-  purpose: OTPPurpose = 'registration'
+  purpose: OTPPurpose = 'registration',
+  channel: OTPChannel = 'auto'
 ): Promise<SendOTPResult> {
   try {
     const response = await fetch(`${OTP_API_URL}/send`, {
@@ -38,7 +45,7 @@ export async function sendOTPCode(
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${publicAnonKey}`,
       },
-      body: JSON.stringify({ phone, purpose }),
+      body: JSON.stringify({ phone, purpose, channel }),
     });
 
     const data = await response.json().catch(() => ({}));
@@ -51,7 +58,12 @@ export async function sendOTPCode(
       };
     }
 
-    return { success: true, channel: data.channel };
+    return {
+      success: true,
+      channel: data.channel,
+      fallback: Boolean(data.fallback),
+      message: data.message,
+    };
   } catch (error) {
     console.error('❌ [OTP/SEND] Erreur réseau:', error);
     return { success: false, error: 'Erreur réseau. Vérifiez votre connexion Internet.' };

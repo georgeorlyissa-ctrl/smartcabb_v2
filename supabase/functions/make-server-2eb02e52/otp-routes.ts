@@ -13,6 +13,7 @@ import {
   canSendOTP,
   createOTP,
   sendOTPViaSMS,
+  sendOTPViaWhatsApp,
   verifyOTP,
 } from "./otp-core.ts";
 import { consumeRateLimit } from "../lib/rate-limit.ts";
@@ -92,10 +93,15 @@ app.post("/send", async (c) => {
     }
 
     const body = await c.req.json().catch(() => ({}));
-    const { phone, purpose = "registration" } = body;
+    const { phone, purpose = "registration", channel = "auto" } = body;
 
     if (!OTP_PURPOSES.includes(purpose as any)) {
       return c.json({ success: false, error: "Purpose invalide. Attendu: registration, reset-password ou login" }, 400);
+    }
+
+    const requestedChannel = String(channel || "auto").toLowerCase();
+    if (!["auto", "sms", "whatsapp"].includes(requestedChannel)) {
+      return c.json({ success: false, error: "Canal invalide. Attendu: auto, sms ou whatsapp" }, 400);
     }
 
     const normalized = normalizePhoneNumber(phone);
@@ -140,16 +146,49 @@ app.post("/send", async (c) => {
 
     const code = await createOTP(normalized, purpose as string);
 
-    // Envoi unique par SMS via EJ SMS
-    const sms = await sendOTPViaSMS(normalized, code, purpose as string);
-    if (sms.ok) {
-      return c.json({ success: true, channel: "sms", message: "Code envoyé par SMS" });
+    // WhatsApp d'abord (auto/whatsapp), puis SMS en secours systématique.
+    // Le canal SMS seul reste disponible avec channel="sms".
+    const tryWhatsApp = requestedChannel === "auto" || requestedChannel === "whatsapp";
+    let whatsappError = "";
+
+    if (tryWhatsApp) {
+      const wa = await sendOTPViaWhatsApp(normalized, code, purpose as string);
+      if (wa.ok) {
+        return c.json({
+          success: true,
+          channel: "whatsapp",
+          message: "Code envoyé par WhatsApp",
+        });
+      }
+      whatsappError = wa.error || "WhatsApp indisponible";
     }
 
-    console.error("❌ [OTP] Envoi SMS impossible:", sms.error);
+    const sms = await sendOTPViaSMS(normalized, code, purpose as string);
+    if (sms.ok) {
+      const fallback = tryWhatsApp;
+      return c.json({
+        success: true,
+        channel: "sms",
+        fallback,
+        message: fallback
+          ? "Code envoyé par SMS (WhatsApp indisponible)"
+          : "Code envoyé par SMS",
+      });
+    }
+
+    console.error(
+      "❌ [OTP] Envoi impossible — WhatsApp:",
+      whatsappError || "non tenté",
+      "| SMS:",
+      sms.error || "n/a",
+    );
+    const details = [
+      whatsappError ? `WhatsApp: ${whatsappError}` : "",
+      `SMS: ${sms.error || "n/a"}`,
+    ].filter(Boolean).join(" ; ");
     return c.json({
       success: false,
-      error: `Envoi du code impossible (SMS: ${sms.error || "n/a"})`,
+      error: `Envoi du code impossible (${details})`,
     }, 500);
   } catch (error) {
     console.error("❌ [OTP/SEND] Erreur inattendue:", error);

@@ -342,6 +342,108 @@ export async function sendEjSms(options: {
   };
 }
 
+// ─── WhatsApp OTP ───────────────────────────────────────────────────────────
+
+export interface EjSmsWhatsAppOtpResult {
+  ok: boolean;
+  status?: number;
+  reference?: string;
+  /** Statut renvoyé par l'API : SENT ou FAILED. */
+  statut?: string;
+  error?: string;
+  raw?: any;
+}
+
+/**
+ * Envoie un code OTP par WhatsApp via EJ SMS (guide API v1.1, section XII.1).
+ * POST /sms/whatsapp/otp — scope sms:send — débite un crédit AUTHENTICATION.
+ * La réponse est synchrone : SENT (accepté par WhatsApp) ou FAILED (aucun crédit).
+ * Mêmes identifiants OAuth que les SMS (EJSMS_CLIENT_ID / EJSMS_CLIENT_SECRET).
+ */
+export async function sendEjWhatsAppOtp(options: {
+  to: string;
+  code: string;
+  langue?: "fr" | "en";
+  reference?: string;
+}): Promise<EjSmsWhatsAppOtpResult> {
+  if (!ejSmsConfigured()) {
+    return { ok: false, error: "EJ SMS non configuré (EJSMS_CLIENT_ID / EJSMS_CLIENT_SECRET)" };
+  }
+
+  const msisdn = toMsisdn(options.to);
+  if (!msisdn) {
+    return { ok: false, error: `Numéro invalide (attendu 243XXXXXXXXX) : ${options.to}` };
+  }
+
+  const code = String(options.code ?? "").trim();
+  if (!/^[A-Za-z0-9]{1,15}$/.test(code)) {
+    return { ok: false, error: "Code OTP invalide (1 à 15 caractères alphanumériques)" };
+  }
+
+  const body: Record<string, unknown> = {
+    msisdn,
+    code,
+    langue: options.langue === "en" ? "en" : "fr",
+  };
+  if (options.reference) body.reference = options.reference;
+
+  const res = await ejSmsRequest<any>("/sms/whatsapp/otp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    // Ne jamais bloquer l'OTP plus de 8 s : le fallback SMS doit rester rapide.
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!res.ok) {
+    return { ok: false, status: res.status, error: res.error, raw: res.data };
+  }
+
+  const statut = String(res.data?.statut || res.data?.status || "").toUpperCase();
+  const reference = res.data?.reference || res.data?.id || undefined;
+
+  if (statut && statut !== "SENT") {
+    return {
+      ok: false,
+      status: res.status,
+      reference,
+      statut,
+      error: res.data?.message || res.data?.error || `WhatsApp: ${statut}`,
+      raw: res.data,
+    };
+  }
+
+  return {
+    ok: true,
+    status: res.status,
+    reference,
+    statut: statut || "SENT",
+    raw: res.data,
+  };
+}
+
+export async function getEjWhatsAppBalance(): Promise<{
+  ok: boolean;
+  balances?: Array<{ categorie: string; solde: number; prixUnitaire: number | null; devise?: string }>;
+  error?: string;
+  status?: number;
+}> {
+  const res = await ejSmsRequest<any>("/sms/whatsapp/credits/balance");
+  if (!res.ok) {
+    return { ok: false, error: res.error, status: res.status };
+  }
+
+  const raw = Array.isArray(res.data) ? res.data : Array.isArray(res.data?.balances) ? res.data.balances : [];
+  const balances = raw.map((item: any) => ({
+    categorie: String(item?.categorie || ""),
+    solde: Number(item?.solde ?? 0),
+    prixUnitaire: item?.prixUnitaire === null || item?.prixUnitaire === undefined ? null : Number(item.prixUnitaire),
+    devise: item?.devise ? String(item.devise) : undefined,
+  }));
+
+  return { ok: true, balances };
+}
+
 // ─── Solde de crédits ───────────────────────────────────────────────────────
 
 export async function getEjSmsBalance(): Promise<{

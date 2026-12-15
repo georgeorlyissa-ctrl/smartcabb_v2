@@ -6,7 +6,7 @@
  */
 
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { sendEjSms } from "./ej-sms-core.ts";
+import { sendEjSms, sendEjWhatsAppOtp } from "./ej-sms-core.ts";
 
 const KV_TABLE = "kv_store_2eb02e52";
 const CONFIG_KEY = "smartcabb_global_config";
@@ -136,6 +136,46 @@ function purposeText(purpose: string): string {
  * Envoie le code par SMS via EJ SMS (EJSARL) — canal unique.
  * POST https://api.ejsarl.cd/sms/send
  */
+/**
+ * Envoie le code par WhatsApp via EJ SMS (EJSARL) — guide API v1.1.
+ * POST https://api.ejsarl.cd/sms/whatsapp/otp
+ * Le code n'est jamais journalisé en clair.
+ */
+export async function sendOTPViaWhatsApp(
+  phone: string,
+  code: string,
+  purpose: string
+): Promise<{ ok: boolean; reference?: string; error?: string }> {
+  try {
+    const result = await sendEjWhatsAppOtp({
+      to: phone,
+      code,
+      langue: "fr",
+    });
+
+    if (!result.ok) {
+      console.warn(
+        "⚠️ [OTP/WHATSAPP] Envoi refusé:",
+        result.status || "",
+        result.statut || "",
+        result.error || "n/a",
+      );
+      return { ok: false, error: result.error || `WhatsApp API erreur ${result.status || ""}`.trim() };
+    }
+
+    console.log(
+      "✅ [OTP/WHATSAPP] Code envoyé par WhatsApp →",
+      phone,
+      `(${purpose}) réf.`,
+      result.reference || "n/a",
+    );
+    return { ok: true, reference: result.reference };
+  } catch (e) {
+    console.error("❌ [OTP/WHATSAPP] Exception:", e);
+    return { ok: false, error: e instanceof Error ? e.message : "Erreur réseau WhatsApp" };
+  }
+}
+
 export async function sendOTPViaSMS(
   phone: string,
   code: string,

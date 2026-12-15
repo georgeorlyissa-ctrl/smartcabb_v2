@@ -27,6 +27,7 @@ export function PhoneVerificationStep({
   const [errorMsg, setErrorMsg] = useState('');
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [sentChannel, setSentChannel] = useState<'sms' | 'whatsapp' | null>(null);
   const [countdown, setCountdown] = useState(0);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -69,6 +70,7 @@ export function PhoneVerificationStep({
     }
 
     startCountdown(60);
+    setSentChannel(result.channel || 'sms');
   }, [phone, purpose, sending]);
 
   useEffect(() => {
@@ -116,7 +118,8 @@ export function PhoneVerificationStep({
         </span>
         <p className="text-[15px] font-black text-[#0B1B2B]">{title}</p>
         <p className="mt-1 text-[12px] leading-relaxed text-[#64748B]">
-          Un code à 6 chiffres a été envoyé par SMS au{' '}
+          Un code à 6 chiffres a été envoyé par{' '}
+          {sentChannel === 'whatsapp' ? 'WhatsApp' : sentChannel === 'sms' ? 'SMS' : 'WhatsApp ou SMS'} au{' '}
           <span className="font-semibold text-[#0B1B2B]">{phone}</span>
         </p>
       </div>

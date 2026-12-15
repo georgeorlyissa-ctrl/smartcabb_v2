@@ -109,7 +109,9 @@ export function ForgotPasswordScreen({ onBack, userType = 'passenger' }: ForgotP
           // Stocker le numéro pour l'écran de vérification
           localStorage.setItem('reset_phone', normalizedPhone);
           
-          toast.success(`Code envoyé au ${normalizedPhone}`);
+          toast.success(
+            `Code envoyé par ${otpResult.channel === 'whatsapp' ? 'WhatsApp' : 'SMS'} au ${normalizedPhone}`,
+          );
           
           // Naviguer vers l'écran OTP approprié selon le type d'utilisateur
           const otpScreen = userType === 'driver' ? 'reset-password-otp-driver' : 
@@ -157,7 +159,7 @@ export function ForgotPasswordScreen({ onBack, userType = 'passenger' }: ForgotP
     ? 'Récupérez votre accès chauffeur en quelques secondes, sans passer par le support.'
     : isAdmin
       ? 'Réinitialisez votre mot de passe par email, puis reconnectez-vous avec la double vérification.'
-      : 'Un code par SMS ou un lien par email : reprenez la main sur votre compte en quelques secondes.';
+      : 'Un code par WhatsApp ou SMS ou un lien par email : reprenez la main sur votre compte en quelques secondes.';
 
   const eyebrow = isAdmin ? 'Administration' : isDriver ? 'Espace chauffeur' : 'Récupération';
 
@@ -219,7 +221,7 @@ export function ForgotPasswordScreen({ onBack, userType = 'passenger' }: ForgotP
       highlights={[
         {
           icon: <Smartphone className="h-[18px] w-[18px]" />,
-          title: 'Code par SMS',
+          title: 'Code par WhatsApp ou SMS',
           text: 'Entrez votre numéro : un code à 6 chiffres vous est envoyé.',
         },
         {
@@ -271,7 +273,7 @@ export function ForgotPasswordScreen({ onBack, userType = 'passenger' }: ForgotP
           <div className="flex items-start gap-2.5 rounded-2xl bg-[#EFF6FF] px-3.5 py-3">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[#007AFF]" />
             <p className="text-[11.5px] leading-snug text-[#1E40AF]">
-              Un SMS (code à 6 chiffres) ou un email (lien sécurisé) sera envoyé. Délai habituel :
+              Un code WhatsApp/SMS (6 chiffres) ou un email (lien sécurisé) sera envoyé. Délai habituel :
               5 à 60 secondes.
             </p>
           </div>
