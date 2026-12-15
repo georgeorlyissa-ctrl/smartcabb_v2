@@ -127,6 +127,9 @@ app.use('*', async (c, next) => {
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('X-Frame-Options', 'DENY');
     c.header('Referrer-Policy', 'no-referrer');
+    // API consommée en cross-origin par www.smartcabb.com et l'app Capacitor :
+    // same-origin bloquerait les appels légitimes, cross-origin est requis.
+    c.header('Cross-Origin-Resource-Policy', 'cross-origin');
   } catch {
     // Réponse déjà finalisée : ignorer.
   }
