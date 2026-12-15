@@ -42,6 +42,40 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-15 (106) — Sécurité : CORP et clôture du scan ZAP API
+
+- **Commit** : `5d07f1e` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / docs
+- **Objectif** : corriger la dernière alerte applicative du 2e scan ZAP (Cross-Origin-Resource-Policy) et documenter les résultats/risques acceptés.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/functions/make-server-2eb02e52/index.ts` | Ajout de `Cross-Origin-Resource-Policy: cross-origin` |
+| `docs/security/ZAP_API_SCAN_2026-12-15.md` | Rapport de synthèse des deux scans |
+| `docs/security/OWASP_REVIEW_PLAN.md` | Résultat du scan API et lien vers le rapport |
+
+### Description technique
+- `Cross-Origin-Resource-Policy: cross-origin` est requis car l'API est appelée
+  en cross-origin par `www.smartcabb.com` et l'app Capacitor ; `same-origin`
+  bloquerait ces appels légitimes.
+- **2e scan** : 0 High, 0 Medium, 4 Low (dont 2 externes Cloudflare/Supabase),
+  5 Info. Les alertes Medium/Low applicatives sont corrigées.
+
+### Impact produit
+- Aucun impact fonctionnel.
+
+### Risques & rollback
+- **Rollback** : `git revert 5d07f1e` puis redéployer l'Edge Function.
+
+### Tests / vérifications
+- [x] En-têtes vérifiés sur staging (nosniff, CORP cross-origin)
+- [ ] 3e scan optionnel pour confirmer la disparition de l'alerte CORP
+- [x] CI et Vercel verts
+
+---
+
 ## 2026-12-15 (105) — Sécurité : purge contrôlée des comptes de production
 
 - **Commit** : `fdb4eab` (branche `main`, poussé sur `origin`)
