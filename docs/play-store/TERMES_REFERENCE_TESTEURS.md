@@ -228,8 +228,8 @@ Si une compensation est prévue :
 
 ## 11. Critères de succès du programme
 
-- **12 testeurs minimum** opt-in et application installée pendant **14 jours
-  consécutifs** ;
+- **12 testeurs minimum** opt-in et application installée pendant
+  **14 jours consécutifs** ;
 - au moins **80 % des scénarios** de l'annexe A exécutés par au moins
   8 testeurs ;
 - retours des sondages J+7 et J+14 ;
