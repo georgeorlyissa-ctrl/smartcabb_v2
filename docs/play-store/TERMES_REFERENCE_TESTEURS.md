@@ -197,9 +197,9 @@ il est retiré du programme et son compte peut être supprimé.
 | Rapport de test | J+15 | Responsable du programme |
 | Demande de production Play Store | Après J+14 | SmartCabb |
 
-**Canal de support** : [À COMPLÉTER — email / WhatsApp / formulaire]  
-**Lien de test Play Store** : [À COMPLÉTER par SmartCabb]  
-**Responsable du programme** : [À COMPLÉTER — nom et contact]
+**Canal de support** : admin@smartcabb.com / 0990666661  
+**Lien de test Play Store (opt-in test fermé)** : https://play.google.com/apps/testing/com.smartcabb.app  
+**Responsable du programme** : Orly ISSA MAZOKO, 0990666661
 
 > Le compteur Google Play exige 12 testeurs **opt-in sans interruption** pendant
 > 14 jours. Tout retrait ou désinstallation peut remettre en cause la période ;
@@ -220,7 +220,7 @@ Options possibles :
 Si une compensation est prévue :
 
 - montant : [à compléter] ;
-- forme : [airtime / Mobile Money / autre] ;
+- forme : [en espèce / Mobile Money / autre] ;
 - conditions : avoir été opt-in et avoir répondu aux sondages ;
 - versement après J+14.
 

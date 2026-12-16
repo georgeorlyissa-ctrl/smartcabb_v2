@@ -42,6 +42,39 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-16 (111) — Play Store : finalisation des termes de référence testeurs
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : docs / play-store
+- **Objectif** : intégrer les informations complétées par SmartCabb dans les termes de référence et corriger le lien Play Store.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `docs/play-store/TERMES_REFERENCE_TESTEURS.docx` | Canal de support, responsable et lien de test renseignés ; lien remplacé par le lien d'opt-in du test fermé |
+| `docs/play-store/TERMES_REFERENCE_TESTEURS.md` | Synchronisation du Markdown avec la version Word |
+
+### Description technique
+- **Canal de support** : `admin@smartcabb.com` / `0990666661`.
+- **Responsable du programme** : Orly ISSA MAZOKO, `0990666661`.
+- **Lien de test** : `https://play.google.com/store/apps/details?id=com.smartcabb.app` remplacé par le lien d'opt-in `https://play.google.com/apps/testing/com.smartcabb.app` (le lien public ne donne pas accès au test fermé tant que l'application n'est pas en production).
+- Compensation : formulation « en espèce / Mobile Money / autre » (montant et décision toujours à valider).
+
+### Impact produit
+- Aucun impact technique ; parcours d'invitation des testeurs corrigé pour que le lien ouvre bien le programme de test fermé.
+
+### Risques & rollback
+- **Risque** : si le lien copié depuis Play Console diffère (paramètre de piste), recopier le lien exact depuis **Closed testing – Alpha → Testeurs → Join on Android → Copy link**.
+- **Rollback** : `git revert` du commit.
+
+### Tests / vérifications
+- [x] Vérification du texte du `.docx` après remplacement du lien
+- [x] Copie mise à jour dans `C:\Users\smart\Downloads\TERMES_REFERENCE_TESTEURS_SmartCabb.docx`
+- [ ] `npx tsc --noEmit` (modification docs uniquement)
+
+---
+
 ## 2026-12-16 (110) — Sécurité : clôture du 3e scan web ZAP
 
 - **Commit** : `d783252` (branche `main`, poussé sur `origin`)
