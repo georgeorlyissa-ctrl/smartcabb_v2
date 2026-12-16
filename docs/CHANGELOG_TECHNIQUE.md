@@ -42,6 +42,34 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-16 (112) — Sécurité : runbook de purge production corrigé
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : docs / security
+- **Objectif** : corriger le runbook de purge des comptes de production (commande dry-run incomplète).
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `docs/security/PRODUCTION_CLEANUP.md` | Ajout de `--allow-production` et `--purge-kv` au dry-run, saisie sécurisée de la clé et nettoyage des variables d'environnement |
+
+### Description technique
+- Le script refuse de cibler la production sans `--allow-production`, y compris en dry-run.
+- La clé `SUPABASE_SERVICE_ROLE_KEY` est désormais saisie via `Read-Host` pour ne pas rester dans l'historique PowerShell, puis supprimée de l'environnement en fin de session.
+
+### Impact produit
+- Aucun impact runtime ; documentation opérationnelle corrigée.
+
+### Risques & rollback
+- **Rollback** : `git revert` du commit.
+
+### Tests / vérifications
+- [x] Commande alignée sur le contrôle `isProduction && !allowProduction` du script
+- [x] Nettoyage des variables d'environnement documenté
+
+---
+
 ## 2026-12-16 (111) — Play Store : finalisation des termes de référence testeurs
 
 - **Commit** : `d322d2b` (branche `main`, poussé sur `origin`)

@@ -21,10 +21,15 @@
 
 ## 2. Dry-run (obligatoire)
 
+> `--allow-production` est requis **même en dry-run** pour cibler le projet de
+> production. Saisir la clé via `Read-Host` évite de la laisser dans l'historique
+> PowerShell.
+
 ```powershell
+cd C:\Users\smart\OneDrive\Desktop\smartcabb_v2
 $env:SUPABASE_URL = "https://zaerjqchzqmcxqblkfkg.supabase.co"
-$env:SUPABASE_SERVICE_ROLE_KEY = "<SERVICE_ROLE_KEY>"
-npm run security:purge-users -- --keep-email georgeorlyissa@gmail.com
+$env:SUPABASE_SERVICE_ROLE_KEY = Read-Host "Service role key production"
+npm run security:purge-users -- --keep-email georgeorlyissa@gmail.com --allow-production --purge-kv
 ```
 
 Le script liste :
@@ -32,7 +37,9 @@ Le script liste :
 - les comptes conservés (email protégé + comptes `role=admin`) ;
 - les comptes qui seraient supprimés (email, rôle, id, date de création).
 
-Aucune suppression n'a lieu sans `--apply`.
+Aucune suppression n'a lieu sans `--apply`. Vérifier qu'aucun compte à garder
+n'apparaît dans la liste « À supprimer » (les autres comptes `role=admin` sont
+conservés par défaut ; `--delete-other-admins` permet de les supprimer).
 
 ## 3. Suppression
 
@@ -58,7 +65,12 @@ npm run security:purge-users -- --keep-email georgeorlyissa@gmail.com --allow-pr
 4. Ne pas oublier que le staging (`mtyyjtejdxglslaovlzv`) est un projet séparé :
    sa suppression se fait après les scans ZAP, pour arrêter les 10 $/mois.
 5. Ne jamais commiter la clé `service_role` ni la laisser dans l'historique du
-   terminal.
+   terminal. En fin de session PowerShell :
+
+   ```powershell
+   Remove-Item Env:SUPABASE_SERVICE_ROLE_KEY
+   Remove-Item Env:SUPABASE_URL
+   ```
 
 ## 5. Rollback
 
