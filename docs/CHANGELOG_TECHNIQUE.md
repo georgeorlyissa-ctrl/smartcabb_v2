@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-16 (111) — Play Store : finalisation des termes de référence testeurs
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `d322d2b` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : docs / play-store
 - **Objectif** : intégrer les informations complétées par SmartCabb dans les termes de référence et corriger le lien Play Store.
