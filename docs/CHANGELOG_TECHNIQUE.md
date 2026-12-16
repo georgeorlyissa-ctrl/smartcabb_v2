@@ -42,6 +42,40 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-16 (108) — Play Store : termes de référence des 12 testeurs
+
+- **Commit** : `b789094` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : docs / play-store
+- **Objectif** : proposer un cadre formel à valider pour le programme de test fermé Google Play (12 testeurs opt-in pendant 14 jours).
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `docs/play-store/TERMES_REFERENCE_TESTEURS.md` | Projet de termes de référence (statut « à valider ») |
+| `docs/CHANGELOG_TECHNIQUE.md` | Cette entrée |
+
+### Description technique
+Le document couvre : contexte Google Play, rôles, périmètre testé/interdit,
+éligibilité, obligations des testeurs, engagements SmartCabb, données
+personnelles, sécurité, calendrier J0/J+7/J+14, compensation (à définir),
+critères de succès, exclusion/remplacement, fin du programme, validation,
+plus trois annexes (scénarios, fiche de bug, message d'invitation).
+
+### Impact produit
+Aucun impact technique ; outil de cadrage pour le recrutement des testeurs.
+
+### Risques & rollback
+- **Champs à compléter** : dates, canal de support, lien Play Store, compensation,
+  noms des valideurs.
+- **Rollback** : `git revert` du commit.
+
+### Tests / vérifications
+- [x] Document relu et structuré
+- [ ] Validation SmartCabb (direction, programme, sécurité)
+
+---
+
 ## 2026-12-15 (107) — Web : polices auto-hébergées, CSP et COOP
 
 - **Commit** : `21b1118` (branche `main`, poussé sur `origin`)
