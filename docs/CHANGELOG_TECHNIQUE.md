@@ -42,6 +42,36 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-16 (110) — Sécurité : clôture du 3e scan web ZAP
+
+- **Commit** : `d783252` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / docs
+- **Objectif** : consigner le résultat du 3e scan web et clôturer la campagne DAST.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `docs/security/ZAP_WEB_SCAN_2026-12-15.md` | Résultats des 3 scans et risques acceptés |
+| `docs/security/OWASP_REVIEW_PLAN.md` | Bilan du 3e scan web |
+
+### Description technique
+- 3e scan web : **0 High, 3 Medium, 0 Low, 6 Info**.
+- Confirmés corrigés : SRI Google Fonts (polices auto-hébergées), COOP, Bypassing 403.
+- Restent acceptés : CSP `unsafe-inline` (styles inline React), CORS statique Vercel, Proxy Disclosure Vercel.
+
+### Impact produit
+- Aucun impact runtime ; campagne de scans clôturée.
+
+### Risques & rollback
+- Risques documentés et acceptés ; `git revert d783252` si nécessaire.
+
+### Tests / vérifications
+- [x] 3e scan web terminé et rapport analysé
+- [x] Bilan à jour dans OWASP_REVIEW_PLAN
+
+---
+
 ## 2026-12-16 (109) — Play Store : export Word des termes de référence
 
 - **Commit** : `6e14975` (branche `main`, poussé sur `origin`)
