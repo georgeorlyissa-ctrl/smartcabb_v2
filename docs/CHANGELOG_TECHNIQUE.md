@@ -42,6 +42,33 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-16 (109) — Play Store : export Word des termes de référence
+
+- **Commit** : `6e14975` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : docs / play-store
+- **Objectif** : fournir une version Word éditable des termes de référence pour validation.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `docs/play-store/TERMES_REFERENCE_TESTEURS.docx` | Export Word mis en forme (titres, tableaux, en-tête/pied de page) |
+| `docs/play-store/TERMES_REFERENCE_TESTEURS.md` | Correction d'un gras multi-ligne |
+
+### Description technique
+- Génération via `python-docx` à partir du Markdown.
+- Copie utilisateur : `C:\Users\smart\Downloads\TERMES_REFERENCE_TESTEURS_SmartCabb.docx`.
+
+### Risques & rollback
+- Document de validation ; aucune modification applicative.
+- **Rollback** : supprimer les fichiers / `git revert 6e14975`.
+
+### Tests / vérifications
+- [x] Ouverture et relecture du `.docx` via python-docx (193 paragraphes, 4 tableaux, aucun balisage Markdown résiduel)
+- [x] Copie dans Downloads
+
+---
+
 ## 2026-12-16 (108) — Play Store : termes de référence des 12 testeurs
 
 - **Commit** : `b789094` (branche `main`, poussé sur `origin`)
