@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-16 (112) — Sécurité : runbook de purge production corrigé
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `bd0c5be` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : docs / security
 - **Objectif** : corriger le runbook de purge des comptes de production (commande dry-run incomplète).
