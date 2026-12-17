@@ -77,3 +77,52 @@ npm run security:purge-users -- --keep-email georgeorlyissa@gmail.com --allow-pr
 Les comptes Auth supprimés ne sont pas restaurables sans sauvegarde. En cas
 d'erreur, recréer les comptes via l'inscription (OTP) ou restaurer la sauvegarde
 Auth/KV exportée avant l'opération.
+
+## 6. Purge des données métier (reset à zéro)
+
+`purge-production-users.mjs` ne supprime que les comptes Auth et leurs clés KV
+directes. Pour repartir à zéro (courses, réservations, SOS, chauffeurs,
+notifications, wallets, événements…), utiliser `purge-production-data.mjs`,
+toujours en **dry-run** d'abord, après une sauvegarde :
+
+```powershell
+cd C:\Users\smart\OneDrive\Desktop\smartcabb_v2
+$env:SUPABASE_URL = "https://zaerjqchzqmcxqblkfkg.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY = Read-Host "Service role key production"
+npm run security:purge-business -- --keep-email georgeorlyissa@gmail.com --allow-production
+```
+
+Vérifier la liste (tables métier, clés KV conservées, préfixes supprimés), puis :
+
+```powershell
+npm run security:purge-business -- --keep-email georgeorlyissa@gmail.com --allow-production --apply
+```
+
+**Supprimé** :
+
+- toutes les lignes des tables métier présentes : `scheduled_rides`,
+  `emergency_alerts`, `profiles` (hors comptes protégés), `rides`,
+  `ride_requests`, `transactions`, `notifications`, `admin_notifications`,
+  `chat_messages`, `support_conversations`, `support_messages`,
+  `postpaid_requests`, `refunds`, `ratings`, `documents`, `promo_codes`,
+  `vehicles`, `drivers`, `push_subscriptions`, `sms_logs_2eb02e52`,
+  `audit_logs` ;
+- toutes les clés KV métier (`ride:*`, `driver:*`, `passenger:*`,
+  `profile:<autreId>`, `notif:*`, `event:*`, `wallet_tx:*`, `ejpay_*`,
+  `loyalty*`, `financial_report:*`, `sms_log*`, etc.).
+
+**Conservé** :
+
+- `smartcabb_global_config`, `app:version`, `system_health:*` ;
+- les clés admin des comptes protégés (`profile:<id>`, `admin:<id>`,
+  `passenger:<id>`, `driver:<id>`, `user:<id>`, `loyalty:<id>`,
+  `fcm_token_<id>`, `fcm_user_<id>`) ;
+- les tables de configuration `settings_2eb02e52` et
+  `admin_notification_settings` ;
+- les comptes Auth (déjà purgés à l'étape précédente).
+
+Le script ne supprime pas les fichiers Storage (`avatars`, `backups`) : à
+nettoyer séparément dans Supabase → Storage si nécessaire, après avoir
+téléchargé une sauvegarde locale. Un second dry-run après `--apply` doit
+afficher `À supprimer : 0` pour les clés KV et `0 ligne(s)` pour les tables
+métier (hors lignes admin de `profiles`).

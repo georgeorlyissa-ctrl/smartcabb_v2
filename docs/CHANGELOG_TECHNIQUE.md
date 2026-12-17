@@ -42,6 +42,42 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-17 (113) — Sécurité : purge des données métier de production
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / ops
+- **Objectif** : permettre un reset complet des données de test de production (courses, réservations, SOS, chauffeurs, notifications, wallets…) après la purge des comptes Auth.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `scripts/purge-production-data.mjs` | Nouveau script de purge des tables métier et clés KV, dry-run par défaut, garde-fous production |
+| `package.json` | Script npm `security:purge-business` |
+| `docs/security/PRODUCTION_CLEANUP.md` | Section 6 : procédure de purge des données métier |
+
+### Description technique
+- Résout les comptes protégés (`--keep-email` + `role=admin`) via l'API Admin Auth.
+- Supprime les lignes des tables métier connues (`scheduled_rides`, `emergency_alerts`, `profiles` hors admin, `rides`, `transactions`, etc. si présentes).
+- Supprime les clés KV métier de `kv_store_2eb02e52` en conservant `smartcabb_global_config`, `app:version`, `system_health:*` et les clés des comptes protégés.
+- Conserve `settings_2eb02e52` et `admin_notification_settings`.
+- Garde-fous : dry-run par défaut, `--allow-production` obligatoire pour `zaerjqchzqmcxqblkfkg`, `--keep-email` obligatoire, hôte `*.supabase.co` uniquement.
+
+### Impact produit
+- Aucun impact runtime ; outil opérationnel de nettoyage avant le test fermé Play Store.
+
+### Risques & rollback
+- **Risque** : suppression irréversible des données métier. Sauvegarde préalable obligatoire ; dry-run à contrôler avant `--apply`.
+- **Rollback** : restaurer un backup `.json.gz` via `scripts/restore-backup.mjs` (les comptes Auth ne sont pas recréés automatiquement).
+
+### Tests / vérifications
+- [x] `node --check` OK
+- [x] Garde-fou production sans `--allow-production` : refus attendu
+- [ ] Dry-run sur la production (à exécuter par l'utilisateur)
+- [ ] `npx tsc --noEmit` (hors erreurs pré-existantes `_headers/Code-component-*.tsx`)
+
+---
+
 ## 2026-12-16 (112) — Sécurité : runbook de purge production corrigé
 
 - **Commit** : `bd0c5be` (branche `main`, poussé sur `origin`)
