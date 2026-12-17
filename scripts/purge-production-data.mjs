@@ -70,6 +70,25 @@ function fail(message) {
   process.exit(1);
 }
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function fetchWithRetry(url, options, attempts = 3) {
+  let lastError = null;
+  let lastResponse = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const response = await fetch(url, options);
+      if (response.status < 500) return response;
+      lastResponse = response;
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < attempts) await sleep(400 * attempt);
+  }
+  if (lastResponse) return lastResponse;
+  throw lastError instanceof Error ? lastError : new Error("fetch failed");
+}
+
 function normalizeUrl(value) {
   return String(value || "").trim().replace(/\/+$/, "");
 }
@@ -226,7 +245,7 @@ async function discoverTables() {
 }
 
 async function countTable(table) {
-  const response = await fetch(
+  const response = await fetchWithRetry(
     `${supabaseUrl}/rest/v1/${encodeURIComponent(table)}?select=*`,
     {
       method: "HEAD",
@@ -280,9 +299,12 @@ function tableDeleteFilter(table, definitions, protectedIds) {
     return `id=not.in.(${protectedIds.join(",")})`;
   }
   const props = Object.keys(definitions?.[table]?.properties || {});
-  if (props.includes("id")) return "id=not.is.null";
-  if (props.includes("key")) return "key=not.is.null";
-  return null;
+  const preferred = ["id", "key", "created_at"].find((col) => props.includes(col));
+  const column =
+    preferred || props.find((col) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(col));
+  if (!column) return null;
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(column)) return null;
+  return `${column}=not.is.null`;
 }
 
 async function deleteTableRows(table, filter, definitions) {
@@ -391,37 +413,39 @@ async function main() {
   }
 
   const allTables = await discoverTables();
-  const knownSet = new Set([...CANDIDATE_TABLES, ...CONFIG_TABLES]);
   const tablesToInspect = [
-    ...CANDIDATE_TABLES,
-    ...(wipeAll ? CONFIG_TABLES : []),
-  ].sort();
-  const otherTables = allTables.names.filter(
-    (name) => !knownSet.has(name) && !protectedTables.has(name),
-  );
+    ...new Set([
+      ...CANDIDATE_TABLES,
+      ...(wipeAll ? CONFIG_TABLES : []),
+      ...allTables.names,
+    ]),
+  ]
+    .filter((table) => !protectedTables.has(table))
+    .sort();
 
   const existing = [];
   const tableCounts = new Map();
+  const failedCounts = [];
   for (const table of tablesToInspect) {
-    if (protectedTables.has(table)) continue;
     let count = null;
     try {
       count = await countTable(table);
     } catch (error) {
-      console.log(
-        `⚠️ ${table}: comptage impossible (${error instanceof Error ? error.message : error})`,
-      );
+      failedCounts.push({
+        table,
+        error: error instanceof Error ? error.message : String(error),
+      });
       continue;
     }
     if (count === null) continue;
     existing.push(table);
     tableCounts.set(table, count);
   }
-
-  if (otherTables.length > 0) {
-    console.log(
-      `\nℹ️ Autres tables exposées (non traitées par ce script) : ${otherTables.join(", ")}`,
-    );
+  if (failedCounts.length > 0) {
+    console.log("\n⚠️ Tables non comptées (elles seront ignorées) :");
+    for (const item of failedCounts) {
+      console.log(`- ${item.table}: ${item.error}`);
+    }
   }
 
   const protectedExisting = [];

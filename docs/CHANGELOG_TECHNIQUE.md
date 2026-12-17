@@ -42,6 +42,39 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-17 (115) — Sécurité : purge des tables exposées legacy
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / ops
+- **Objectif** : couvrir toutes les tables réellement exposées par PostgREST (tables legacy incluses) et fiabiliser leur comptage.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `scripts/purge-production-data.mjs` | Découverte automatique de toutes les tables exposées, retry sur les comptages, filtre de suppression générique |
+| `docs/security/PRODUCTION_CLEANUP.md` | Documentation des tables legacy prises en charge |
+
+### Description technique
+- Les tables découvertes via l'OpenAPI PostgREST (`chat_conversations`, `emergencies`, `favorite_locations`, `financial_reports`, `kv_store_fe68ee11`, `ride_shares`, `settings`, `sms_logs`, `support_conversations`, `support_messages`, etc.) sont désormais comptées et purgées avec le reste.
+- Ajout de tentatives multiples sur les comptages (échecs réseau transitoires `fetch failed`).
+- Choix automatique d'une colonne non nulle (`id`, `key`, `created_at` ou première colonne) pour le filtre DELETE PostgREST.
+
+### Impact produit
+- Le reset `--wipe-all` couvre réellement toute la base de production, hors compte admin protégé.
+
+### Risques & rollback
+- **Risque** : suppression irréversible des tables legacy ; dry-run obligatoire avant `--apply`.
+- **Rollback** : sauvegarde préalable / `scripts/restore-backup.mjs`.
+
+### Tests / vérifications
+- [x] `node --check` OK
+- [x] Aide `--help` OK
+- [ ] Dry-run production avec `--wipe-all` à relancer
+- [ ] `npx tsc --noEmit` (hors erreurs pré-existantes `_headers/Code-component-*.tsx`)
+
+---
+
 ## 2026-12-17 (114) — Sécurité : purge totale de la base production (`--wipe-all`)
 
 - **Commit** : `1dd171b` (branche `main`, poussé sur `origin`)

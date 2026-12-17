@@ -142,3 +142,10 @@ npm run security:purge-business -- --keep-email georgeorlyissa@gmail.com --allow
 configuration globale est recréée avec les valeurs par défaut au prochain
 `GET /config/get` ; l'admin doit revérifier taux de change, commissions,
 tarifs et options SMS/OTP après le reset.
+
+Le script découvre aussi les tables exposées par PostgREST hors liste initiale
+(`chat_conversations`, `emergencies`, `favorite_locations`, `financial_reports`,
+`kv_store_fe68ee11`, `ride_shares`, `settings`, `sms_logs`,
+`support_conversations`, `support_messages`, etc.) et les inclut dans le
+dry-run puis dans la purge. Si une table ne peut pas être comptée, elle est
+signalée et ignorée : vérifier la sortie avant `--apply`.
