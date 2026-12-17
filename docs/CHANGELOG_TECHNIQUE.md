@@ -42,6 +42,42 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-17 (116) — Sécurité : purge Storage et clé passager de l'admin
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / ops
+- **Objectif** : nettoyer les buckets Storage de test et supprimer la clé `passenger:<adminId>` qui faisait apparaître l'admin comme un faux client vide.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `scripts/purge-production-storage.mjs` | Nouveau script de purge Storage (`avatars` hors admin + `backups`), dry-run par défaut |
+| `scripts/purge-production-data.mjs` | Pour un admin protégé, ne conserve plus `passenger:<id>` (ni `driver/user/loyalty`) |
+| `package.json` | Script npm `security:purge-storage` |
+| `docs/security/PRODUCTION_CLEANUP.md` | Section 7 : purge des buckets Storage ; note sur la clé passager admin |
+
+### Description technique
+- `purge-production-storage.mjs` liste récursivement les objets via l'API Storage (service_role), conserve les fichiers `avatars` dont le chemin contient l'ID d'un compte protégé et supprime les autres ; supprime tous les objets du bucket `backups` par lots de 100.
+- `purge-production-data.mjs` distingue le rôle des comptes protégés : un admin ne conserve que `profile:`, `admin:`, `fcm_token_`, `fcm_user_`.
+- Cause du faux client : l'écran admin « Gestion des clients » liste les clés `passenger:*` ; la clé `passenger:<adminId>` restante de l'admin y apparaissait avec des champs vides.
+
+### Impact produit
+- Les buckets Storage sont nettoyés des données de test ; l'admin n'apparaît plus dans la liste des clients.
+- Le bouton « Supprimer le passager » de `PassengerDetailModal.tsx` reste à corriger séparément (il pointe encore vers un ancien projet Supabase).
+
+### Risques & rollback
+- **Risque** : suppression irréversible des anciens backups/photos. Faire le dry-run et télécharger un backup local avant `--apply` si besoin.
+- **Rollback** : impossible sans sauvegarde externe pour le Storage.
+
+### Tests / vérifications
+- [x] `node --check` OK sur les deux scripts
+- [x] Garde-fou `--allow-production` testé
+- [ ] Dry-run Storage en production (à exécuter par l'utilisateur)
+- [ ] `npx tsc --noEmit` (hors erreurs pré-existantes `_headers/Code-component-*.tsx`)
+
+---
+
 ## 2026-12-17 (115) — Sécurité : purge des tables exposées legacy
 
 - **Commit** : `9bd6796` (branche `main`, poussé sur `origin`)

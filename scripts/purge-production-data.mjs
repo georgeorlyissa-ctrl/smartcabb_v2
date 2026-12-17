@@ -14,9 +14,10 @@
  * Ce script CONSERVE :
  *  - `smartcabb_global_config` et `app:version` (sauf avec `--wipe-all`) ;
  *  - les clés `system_health:*` (sauf avec `--wipe-all`) ;
- *  - les clés `profile:<id>`, `admin:<id>`, `passenger:<id>`, `driver:<id>`,
- *    `user:<id>`, `loyalty:<id>`, `fcm_token_<id>`, `fcm_user_<id>` des comptes
- *    protégés (email `--keep-email` + comptes `role=admin`) ;
+ *  - les clés `profile:<id>`, `admin:<id>`, `fcm_token_<id>`, `fcm_user_<id>`
+ *    des comptes admin protégés (email `--keep-email` + comptes `role=admin`) ;
+ *    pour un compte protégé non-admin, toutes ses clés `passenger:`, `driver:`,
+ *    `user:`, `loyalty:` sont aussi conservées ;
  *  - les tables de configuration `settings_2eb02e52` et
  *    `admin_notification_settings` (sauf avec `--wipe-all`) ;
  *  - les comptes Auth (à purger avec `purge-production-users.mjs`).
@@ -262,21 +263,27 @@ async function countTable(table) {
   return Number(match[1]);
 }
 
-function isProtectedKvKey(key, protectedIds, wipeAll) {
+function isProtectedKvKey(key, protectedAccounts, wipeAll) {
   if (!wipeAll) {
     if (KV_KEEP_EXACT.has(key)) return true;
     if (key.startsWith("system_health:")) return true;
   }
-  for (const id of protectedIds) {
+  for (const account of protectedAccounts) {
+    const { id, role } = account;
     if (
       key === `profile:${id}` ||
       key === `admin:${id}` ||
-      key === `passenger:${id}` ||
-      key === `driver:${id}` ||
-      key === `user:${id}` ||
-      key === `loyalty:${id}` ||
       key === `fcm_token_${id}` ||
       key === `fcm_user_${id}`
+    ) {
+      return true;
+    }
+    if (
+      role !== "admin" &&
+      (key === `passenger:${id}` ||
+        key === `driver:${id}` ||
+        key === `user:${id}` ||
+        key === `loyalty:${id}`)
     ) {
       return true;
     }
@@ -388,16 +395,22 @@ async function main() {
 
   const users = await listUsers();
   const keep = [];
-  const protectedIds = [];
+  const protectedAccounts = [];
   for (const user of users) {
     const email = String(user?.email || "").trim().toLowerCase();
     const isKeepEmail = email && keepEmails.includes(email);
     const isAdmin = roleOf(user) === "admin";
     if (isKeepEmail || isAdmin) {
       keep.push({ user, reason: isKeepEmail ? "keep-email" : "admin" });
-      if (user?.id) protectedIds.push(String(user.id));
+      if (user?.id) {
+        protectedAccounts.push({
+          id: String(user.id),
+          role: roleOf(user),
+        });
+      }
     }
   }
+  const protectedIds = protectedAccounts.map((account) => account.id);
 
   if (protectedIds.length === 0) {
     fail(
@@ -479,7 +492,7 @@ async function main() {
   const kvKeep = [];
   const kvDelete = [];
   for (const key of kvKeys) {
-    if (isProtectedKvKey(key, protectedIds, wipeAll)) kvKeep.push(key);
+    if (isProtectedKvKey(key, protectedAccounts, wipeAll)) kvKeep.push(key);
     else kvDelete.push(key);
   }
   const groups = new Map();

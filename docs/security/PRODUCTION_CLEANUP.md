@@ -149,3 +149,28 @@ Le script découvre aussi les tables exposées par PostgREST hors liste initiale
 `support_conversations`, `support_messages`, etc.) et les inclut dans le
 dry-run puis dans la purge. Si une table ne peut pas être comptée, elle est
 signalée et ignorée : vérifier la sortie avant `--apply`.
+
+Pour un compte admin protégé, seules les clés `profile:<id>`, `admin:<id>`,
+`fcm_token_<id>` et `fcm_user_<id>` sont conservées : la clé `passenger:<id>`
+d'un admin est supprimée pour éviter qu'il apparaisse comme un faux client vide
+dans « Gestion des clients ».
+
+## 7. Purge des buckets Storage (`avatars` + `backups`)
+
+La suppression des comptes et des données métier ne touche pas au Storage.
+Les buckets `avatars` (photos de test) et `backups` (sauvegardes antérieures à
+la purge, contenant les comptes de test supprimés) se nettoient avec :
+
+```powershell
+cd C:\Users\smart\OneDrive\Desktop\smartcabb_v2
+$env:SUPABASE_URL = "https://zaerjqchzqmcxqblkfkg.supabase.co"
+$env:SUPABASE_SERVICE_ROLE_KEY = Read-Host "Service role key production"
+npm run security:purge-storage -- --keep-email georgeorlyissa@gmail.com --allow-production
+npm run security:purge-storage -- --keep-email georgeorlyissa@gmail.com --allow-production --apply
+```
+
+- `avatars` : supprime tous les objets sauf ceux dont le chemin contient l'ID
+  d'un compte protégé (p. ex. `profiles/<adminId>.jpg`).
+- `backups` : supprime toutes les anciennes sauvegardes (le bucket est conservé
+  pour les prochains backups automatiques).
+- Les buckets ne sont pas supprimés, seuls les fichiers le sont.

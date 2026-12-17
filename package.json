@@ -17,7 +17,8 @@
     "security:openapi-coverage": "node scripts/openapi-route-inventory.mjs",
     "security:cleanup-test-accounts": "node scripts/cleanup-test-accounts.mjs",
     "security:purge-users": "node scripts/purge-production-users.mjs",
-    "security:purge-business": "node scripts/purge-production-data.mjs"
+    "security:purge-business": "node scripts/purge-production-data.mjs",
+    "security:purge-storage": "node scripts/purge-production-storage.mjs"
   },
   "dependencies": {
     "@capacitor-community/text-to-speech": "^8.0.2",
