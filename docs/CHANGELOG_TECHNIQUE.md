@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-17 (116) — Sécurité : purge Storage et clé passager de l'admin
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `4cd4381` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : security / ops
 - **Objectif** : nettoyer les buckets Storage de test et supprimer la clé `passenger:<adminId>` qui faisait apparaître l'admin comme un faux client vide.
