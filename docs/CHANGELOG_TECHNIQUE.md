@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-17 (115) — Sécurité : purge des tables exposées legacy
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `9bd6796` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : security / ops
 - **Objectif** : couvrir toutes les tables réellement exposées par PostgREST (tables legacy incluses) et fiabiliser leur comptage.
