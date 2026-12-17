@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-17 (114) — Sécurité : purge totale de la base production (`--wipe-all`)
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `1dd171b` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : security / ops
 - **Objectif** : permettre de vider toute la base de production sauf le compte admin `georgeorlyissa@gmail.com`.
