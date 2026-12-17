@@ -12,14 +12,19 @@
  *    passagers, notifications, wallets, événements, SMS, etc.).
  *
  * Ce script CONSERVE :
- *  - `smartcabb_global_config` et `app:version` ;
- *  - les clés `system_health:*` ;
+ *  - `smartcabb_global_config` et `app:version` (sauf avec `--wipe-all`) ;
+ *  - les clés `system_health:*` (sauf avec `--wipe-all`) ;
  *  - les clés `profile:<id>`, `admin:<id>`, `passenger:<id>`, `driver:<id>`,
  *    `user:<id>`, `loyalty:<id>`, `fcm_token_<id>`, `fcm_user_<id>` des comptes
  *    protégés (email `--keep-email` + comptes `role=admin`) ;
  *  - les tables de configuration `settings_2eb02e52` et
- *    `admin_notification_settings` ;
+ *    `admin_notification_settings` (sauf avec `--wipe-all`) ;
  *  - les comptes Auth (à purger avec `purge-production-users.mjs`).
+ *
+ * Avec `--wipe-all`, tout est vidé sauf les comptes protégés (email
+ * `--keep-email` + `role=admin`) et leurs clés KV de profil/admin. La
+ * configuration globale est supprimée et sera recréée avec les valeurs par
+ * défaut par l'application (`GET /config/get`).
  *
  * Variables d'environnement :
  *  - SUPABASE_URL : https://<ref>.supabase.co
@@ -28,7 +33,7 @@
  * Usage :
  *   node scripts/purge-production-data.mjs --keep-email admin@exemple.com
  *   node scripts/purge-production-data.mjs --keep-email admin@exemple.com \
- *     --allow-production --apply
+ *     --allow-production --apply [--wipe-all]
  */
 
 const PRODUCTION_REF = "zaerjqchzqmcxqblkfkg";
@@ -58,11 +63,7 @@ const CANDIDATE_TABLES = [
   "sms_logs_2eb02e52",
   "audit_logs",
 ];
-const PROTECTED_TABLES = new Set([
-  KV_TABLE,
-  "settings_2eb02e52",
-  "admin_notification_settings",
-]);
+const CONFIG_TABLES = ["settings_2eb02e52", "admin_notification_settings"];
 
 function fail(message) {
   console.error(`❌ ${message}`);
@@ -83,11 +84,13 @@ function parseArgs(argv) {
   const keepEmails = [];
   let apply = false;
   let allowProduction = false;
+  let wipeAll = false;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--apply") apply = true;
     else if (arg === "--allow-production") allowProduction = true;
+    else if (arg === "--wipe-all") wipeAll = true;
     else if (arg === "--keep-email") {
       const value = argv[i + 1];
       if (!value || value.startsWith("--")) fail("--keep-email attend une adresse.");
@@ -95,7 +98,7 @@ function parseArgs(argv) {
       i += 1;
     } else if (arg === "--help" || arg === "-h") {
       console.log(
-        "Usage : node scripts/purge-production-data.mjs --keep-email <email> [--keep-email ...] [--allow-production] [--apply]",
+        "Usage : node scripts/purge-production-data.mjs --keep-email <email> [--keep-email ...] [--allow-production] [--apply] [--wipe-all]",
       );
       process.exit(0);
     } else {
@@ -103,10 +106,12 @@ function parseArgs(argv) {
     }
   }
 
-  return { keepEmails, apply, allowProduction };
+  return { keepEmails, apply, allowProduction, wipeAll };
 }
 
-const { keepEmails, apply, allowProduction } = parseArgs(process.argv.slice(2));
+const { keepEmails, apply, allowProduction, wipeAll } = parseArgs(
+  process.argv.slice(2),
+);
 
 if (keepEmails.length === 0) {
   fail(
@@ -238,9 +243,11 @@ async function countTable(table) {
   return Number(match[1]);
 }
 
-function isProtectedKvKey(key, protectedIds) {
-  if (KV_KEEP_EXACT.has(key)) return true;
-  if (key.startsWith("system_health:")) return true;
+function isProtectedKvKey(key, protectedIds, wipeAll) {
+  if (!wipeAll) {
+    if (KV_KEEP_EXACT.has(key)) return true;
+    if (key.startsWith("system_health:")) return true;
+  }
   for (const id of protectedIds) {
     if (
       key === `profile:${id}` ||
@@ -341,10 +348,21 @@ async function deleteKvKeys(keys) {
 }
 
 async function main() {
+  const protectedTables = new Set([
+    KV_TABLE,
+    ...(wipeAll ? [] : CONFIG_TABLES),
+  ]);
   console.log(`🧹 Purge des données métier — ${supabaseUrl}`);
-  console.log(`Mode : ${apply ? "SUPPRESSION (--apply)" : "simulation (dry-run)"}`);
+  console.log(
+    `Mode : ${apply ? "SUPPRESSION (--apply)" : "simulation (dry-run)"}${wipeAll ? " — WIPE-ALL (config supprimée)" : ""}`,
+  );
   console.log(`Comptes protégés par --keep-email : ${keepEmails.join(", ")}`);
   if (isProduction) console.log("⚠️ Projet de production autorisé explicitement.");
+  if (wipeAll) {
+    console.log(
+      "⚠️ --wipe-all : configuration globale supprimée, l'application recréera les valeurs par défaut (GET /config/get).",
+    );
+  }
 
   const users = await listUsers();
   const keep = [];
@@ -373,16 +391,19 @@ async function main() {
   }
 
   const allTables = await discoverTables();
-  const knownSet = new Set(CANDIDATE_TABLES);
-  const tablesToInspect = [...CANDIDATE_TABLES].sort();
+  const knownSet = new Set([...CANDIDATE_TABLES, ...CONFIG_TABLES]);
+  const tablesToInspect = [
+    ...CANDIDATE_TABLES,
+    ...(wipeAll ? CONFIG_TABLES : []),
+  ].sort();
   const otherTables = allTables.names.filter(
-    (name) => !knownSet.has(name) && !PROTECTED_TABLES.has(name),
+    (name) => !knownSet.has(name) && !protectedTables.has(name),
   );
 
   const existing = [];
   const tableCounts = new Map();
   for (const table of tablesToInspect) {
-    if (PROTECTED_TABLES.has(table)) continue;
+    if (protectedTables.has(table)) continue;
     let count = null;
     try {
       count = await countTable(table);
@@ -404,7 +425,7 @@ async function main() {
   }
 
   const protectedExisting = [];
-  for (const table of PROTECTED_TABLES) {
+  for (const table of protectedTables) {
     if (table === KV_TABLE) continue;
     try {
       const count = await countTable(table);
@@ -434,7 +455,7 @@ async function main() {
   const kvKeep = [];
   const kvDelete = [];
   for (const key of kvKeys) {
-    if (isProtectedKvKey(key, protectedIds)) kvKeep.push(key);
+    if (isProtectedKvKey(key, protectedIds, wipeAll)) kvKeep.push(key);
     else kvDelete.push(key);
   }
   const groups = new Map();

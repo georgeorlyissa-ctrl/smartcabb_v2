@@ -126,3 +126,19 @@ nettoyer séparément dans Supabase → Storage si nécessaire, après avoir
 téléchargé une sauvegarde locale. Un second dry-run après `--apply` doit
 afficher `À supprimer : 0` pour les clés KV et `0 ligne(s)` pour les tables
 métier (hors lignes admin de `profiles`).
+
+### Reset total (`--wipe-all`)
+
+Pour vider **toute** la base sauf les comptes protégés (email `--keep-email` +
+`role=admin`) et leurs clés KV de profil/admin :
+
+```powershell
+npm run security:purge-business -- --keep-email georgeorlyissa@gmail.com --allow-production --wipe-all
+npm run security:purge-business -- --keep-email georgeorlyissa@gmail.com --allow-production --wipe-all --apply
+```
+
+`--wipe-all` supprime aussi `smartcabb_global_config`, `app:version`,
+`system_health:*`, `settings_2eb02e52` et `admin_notification_settings`. La
+configuration globale est recréée avec les valeurs par défaut au prochain
+`GET /config/get` ; l'admin doit revérifier taux de change, commissions,
+tarifs et options SMS/OTP après le reset.

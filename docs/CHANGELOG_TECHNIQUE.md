@@ -42,6 +42,39 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-17 (114) — Sécurité : purge totale de la base production (`--wipe-all`)
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : security / ops
+- **Objectif** : permettre de vider toute la base de production sauf le compte admin `georgeorlyissa@gmail.com`.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `scripts/purge-production-data.mjs` | Option `--wipe-all` (supprime aussi config KV et tables de configuration) |
+| `docs/security/PRODUCTION_CLEANUP.md` | Procédure de reset total `--wipe-all` |
+
+### Description technique
+- `--wipe-all` désactive la protection de `smartcabb_global_config`, `app:version`, `system_health:*`, `settings_2eb02e52` et `admin_notification_settings`.
+- Conservés : comptes Auth protégés (`--keep-email` + `role=admin`), leurs clés KV `profile:*`/`admin:*`/`passenger:*`/`driver:*`/`user:*`/`loyalty:*`/`fcm_*`, et les lignes `profiles` correspondantes.
+- La configuration globale est recréée par défaut via `GET /config/get`.
+
+### Impact produit
+- La base repart à zéro ; l'admin doit revérifier les paramètres (taux, commissions, tarifs, SMS/OTP) après le reset.
+
+### Risques & rollback
+- **Risque** : suppression irréversible. Faire un backup et un dry-run avant `--apply`.
+- **Rollback** : `scripts/restore-backup.mjs` avec un backup `.json.gz` (comptes Auth non restaurés automatiquement).
+
+### Tests / vérifications
+- [x] `node --check` OK
+- [x] Aide `--help` mise à jour
+- [ ] Dry-run production avec `--wipe-all` (à exécuter par l'utilisateur)
+- [ ] `npx tsc --noEmit` (hors erreurs pré-existantes `_headers/Code-component-*.tsx`)
+
+---
+
 ## 2026-12-17 (113) — Sécurité : purge des données métier de production
 
 - **Commit** : `2262709` (branche `main`, poussé sur `origin`)
