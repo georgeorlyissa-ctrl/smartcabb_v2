@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-17 (119) — iOS : APNs direct et géolocalisation chauffeur en arrière-plan (branche `ios/v1`)
 
-- **Commit** : `à venir` (branche `ios/v1` isolée — **pas de push sur `main`**)
+- **Commit** : `94649b3` (branche `ios/v1` isolée — **pas de push sur `main`**)
 - **Auteur** : agent OpenCode
 - **Type** : feat / ios
 - **Objectif** : implémenter les notifications push iOS (APNs) et la géolocalisation chauffeur en arrière-plan, sans modifier le comportement Android/web.
