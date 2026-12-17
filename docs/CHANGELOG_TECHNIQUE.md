@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-17 (113) — Sécurité : purge des données métier de production
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `2262709` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : security / ops
 - **Objectif** : permettre un reset complet des données de test de production (courses, réservations, SOS, chauffeurs, notifications, wallets…) après la purge des comptes Auth.
