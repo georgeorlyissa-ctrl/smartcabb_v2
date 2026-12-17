@@ -42,6 +42,53 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-17 (119) — iOS : APNs direct et géolocalisation chauffeur en arrière-plan (branche `ios/v1`)
+
+- **Commit** : `à venir` (branche `ios/v1` isolée — **pas de push sur `main`**)
+- **Auteur** : agent OpenCode
+- **Type** : feat / ios
+- **Objectif** : implémenter les notifications push iOS (APNs) et la géolocalisation chauffeur en arrière-plan, sans modifier le comportement Android/web.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/functions/make-server-2eb02e52/apns-sender.ts` | Nouveau module APNs HTTP/2 (JWT ES256, cache 50 min, retry sandbox, payload aps + data) |
+| `supabase/functions/make-server-2eb02e52/firebase-admin.ts` | Routage automatique tokens APNs (hex 64) → APNs ; `isFirebaseAdminConfigured()` inclut APNs |
+| `supabase/functions/make-server-2eb02e52/fcm-routes.ts` | Plateforme/appVersion enregistrées pour les passagers ; `/fcm/status` expose `apnsConfigured` |
+| `lib/native-push.ts` | Envoie `platform: 'ios'` sur iOS (Android conserve `'native'`) |
+| `ios/App/App/BackgroundLocationPlugin.swift` | Nouveau plugin Capacitor CLLocationManager arrière-plan + upload direct backend |
+| `lib/background-location.ts` | Wrapper JS `registerPlugin('BackgroundLocation')` (no-op web/Android) |
+| `components/driver/DriverDashboardNew.tsx` | Démarrage/arrêt du plugin iOS quand le chauffeur est en ligne + refresh jeton toutes les 5 min |
+| `scripts/cap-sync-ios.mjs` | Ajout de `BackgroundLocationPlugin` à `packageClassList` après `cap sync` |
+| `ios/App/App.xcodeproj/project.pbxproj` | Ajout du plugin Swift dans la cible Xcode (Sources) |
+| `docs/ios/IOS_V1_PLAN.md` | Documentation APNs, secrets et géolocalisation arrière-plan |
+
+### Description technique
+- **APNs** : `sendAPNsNotification()` signe un JWT ES256 avec la clé `.p8` (`APNS_PRIVATE_KEY`), l'envoie en HTTP/2 à `api.push.apple.com` (ou sandbox), construit `aps` + données métier à la racine de `userInfo`. `sendFCMNotification()` détecte les tokens APNs et route sans modifier les appelants. `APNS_ENV=auto` permet un retry sandbox sur `BadDeviceToken`.
+- **Certificats/secrets** : `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID` (défaut `com.smartcabb.app`), `APNS_ENV` (défaut `auto`). Aucun secret commité.
+- **Géoloc iOS** : plugin Swift `BackgroundLocation` (`allowsBackgroundLocationUpdates = true`, `pausesLocationUpdatesAutomatically = false`, indicateur visible, `distanceFilter` 10 m, intervalle 5 s), demande `When In Use` → `Always`, POST direct vers `/drivers/:id/location` avec le jeton Supabase. JS : démarre quand `isOnline`, s'arrête sinon, rafraîchit le jeton toutes les 5 min. Sur Android/web : no-op.
+- Le plugin local est enregistré via `packageClassList` dans `capacitor.config.json` (patch après chaque `cap sync` par le script iOS).
+
+### Impact produit
+- Aucun impact sur Android/web/main : travail sur `ios/v1`, non déployé.
+- Une fois les secrets APNs posés et l'Edge Function déployée (staging puis prod), les notifications iOS passeront par APNs sans SDK Firebase iOS.
+- La géolocalisation chauffeur iOS continue en arrière-plan quand l'app est en ligne.
+
+### Risques & rollback
+- **Risque** : code Swift non encore compilé (à valider via le workflow macOS) ; flux permission `Always` et batterie à tester sur iPhone réel.
+- **Risque** : le refresh du jeton Supabase en arrière-plan longue durée (> 1 h) dépend du timer JS ; à renforcer si nécessaire après tests.
+- **Rollback** : supprimer la branche `ios/v1` ; `main` est intact.
+
+### Tests / vérifications
+- [x] `npm run ios:sync` OK : `capacitor.config.json` contient `BackgroundLocationPlugin`, 5 plugins npm + plugin local
+- [x] `npm run build` OK dans le worktree
+- [x] Transpilation TypeScript OK sur `apns-sender.ts`, `firebase-admin.ts`, `fcm-routes.ts`, `lib/background-location.ts`, `lib/native-push.ts`
+- [ ] Compilation Xcode/macOS à lancer (workflow `ios-build.yml`)
+- [ ] Tests iPhone réel APNs + géoloc arrière-plan
+- [ ] `npx tsc --noEmit` (hors erreurs pré-existantes)
+
+---
+
 ## 2026-12-17 (118) — iOS : amorçage du projet Capacitor iOS (branche `ios/v1`)
 
 - **Commit** : `511aab3` (branche `ios/v1` isolée — **pas de push sur `main`**)

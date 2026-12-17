@@ -1,6 +1,7 @@
 import { Hono } from "npm:hono";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { sendFCMNotification, isFirebaseAdminConfigured } from './firebase-admin.ts';
+import { isApnsConfigured } from './apns-sender.ts';
 import { requireAdmin, requireUser, roleOf } from './auth-guard.ts';
 import {
   isPlaceholderDriverRecord,
@@ -271,7 +272,7 @@ app.post("/register-passenger-token", async (c) => {
     const auth = await requireUser(c);
     if (!auth.ok) return auth.response;
 
-    const { passengerId, fcmToken } = await c.req.json().catch(() => ({}));
+    const { passengerId, fcmToken, platform, appVersion } = await c.req.json().catch(() => ({}));
 
     if (!passengerId || !fcmToken) {
       return c.json({ success: false, error: "passengerId et fcmToken requis" }, 400);
@@ -296,7 +297,9 @@ app.post("/register-passenger-token", async (c) => {
       ...(passenger || {}),
       id: passengerId,
       fcmToken,
-      fcmTokenUpdatedAt: new Date().toISOString()
+      fcmTokenUpdatedAt: new Date().toISOString(),
+      ...(platform ? { fcmPlatform: platform } : {}),
+      ...(appVersion ? { fcmAppVersion: appVersion } : {}),
     };
 
     await kv.set(passengerKey, updatedPassenger);
@@ -560,13 +563,15 @@ app.get("/status", async (c) => {
     if (!auth.ok) return auth.response;
 
     const firebaseConfigured = isFirebaseAdminConfigured();
+    const apnsConfigured = isApnsConfigured();
     const projectId = Deno.env.get('FIREBASE_PROJECT_ID');
     const hasServiceAccount = !!Deno.env.get('FIREBASE_SERVICE_ACCOUNT_JSON');
 
     return c.json({
       success: true,
-      status: firebaseConfigured ? 'ok' : 'misconfigured',
+      status: firebaseConfigured || apnsConfigured ? 'ok' : 'misconfigured',
       firebaseConfigured,
+      apnsConfigured,
       projectId: projectId || 'NON CONFIGURÉ',
       hasServiceAccount,
       timestamp: new Date().toISOString()

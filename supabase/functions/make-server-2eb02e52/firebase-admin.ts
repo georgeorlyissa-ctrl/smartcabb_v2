@@ -28,6 +28,11 @@
 
 // Import crypto pour la signature JWT
 import { create as createJWT } from "https://deno.land/x/djwt@v3.0.2/mod.ts";
+import {
+  isApnsConfigured,
+  isApnsDeviceToken,
+  sendAPNsNotification,
+} from "./apns-sender.ts";
 
 interface FCMNotificationPayload {
   title: string;
@@ -158,6 +163,14 @@ export async function sendFCMNotification(
   token: string,
   notification: FCMNotificationPayload
 ): Promise<FCMSendResult> {
+  const cleanToken = String(token || "").trim();
+
+  // Les tokens APNs (iOS) ne sont pas acceptés par l'API FCM : on les envoie
+  // directement à APNs sans changer les appelants existants.
+  if (isApnsDeviceToken(cleanToken)) {
+    return await sendAPNsNotification(cleanToken, notification);
+  }
+
   try {
     // Récupérer le Project ID
     const projectId = Deno.env.get('FIREBASE_PROJECT_ID');
@@ -185,7 +198,7 @@ export async function sendFCMNotification(
     // Construire le payload FCM
     const fcmPayload = {
       message: {
-        token: token,
+        token: cleanToken,
         notification: {
           title: notification.title,
           body: notification.body
@@ -378,7 +391,8 @@ export function isFirebaseAdminConfigured(): boolean {
   const projectId = Deno.env.get('FIREBASE_PROJECT_ID');
   const serviceAccountJson = Deno.env.get('FIREBASE_SERVICE_ACCOUNT_JSON');
 
-  return !!(projectId && serviceAccountJson);
+  // Le push est utilisable si FCM (Android/web) ou APNs (iOS) est configuré.
+  return !!((projectId && serviceAccountJson) || isApnsConfigured());
 }
 
 /**

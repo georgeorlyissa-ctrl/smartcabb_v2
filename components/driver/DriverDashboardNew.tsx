@@ -20,8 +20,14 @@ import {
   playRideNotification,
 } from '../../lib/notification-sound';
 import { isNativeApp, nativeTTSCheck } from '../../lib/native-tts';
-import { supabase } from '../../lib/supabase';
+import { supabase, getFreshSession } from '../../lib/supabase';
 import { consumePendingPushRide } from '../../lib/native-push';
+import {
+  isIOSNativePlatform,
+  startDriverBackgroundLocation,
+  stopDriverBackgroundLocation,
+  updateDriverBackgroundLocationToken,
+} from '../../lib/background-location';
 import { NotificationBell } from '../AppNotificationsScreen';
 import { addLocalNotification } from '../AppNotificationsScreen';
 
@@ -820,6 +826,52 @@ export function DriverDashboardNew() {
     return () => {
       console.log('🛑 Arrêt GPS tracking');
       gpsTracker.stop();
+    };
+  }, [isOnline, driver?.id]);
+
+  // ============================================================
+  // 4bis. iOS natif : géolocalisation en arrière-plan (CLLocationManager)
+  // ============================================================
+  useEffect(() => {
+    if (!isOnline || !driver?.id) return;
+    if (!isIOSNativePlatform()) return;
+
+    let active = true;
+    let tokenTimer: number | undefined;
+    const apiBaseUrl = `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52`;
+
+    const startBackground = async () => {
+      try {
+        const session = await getFreshSession();
+        if (!active || !session?.access_token) return;
+
+        const started = await startDriverBackgroundLocation({
+          driverId: driver.id,
+          accessToken: session.access_token,
+          apiBaseUrl,
+          minIntervalMs: 5000,
+          minDistanceMeters: 10,
+        });
+        if (!started || !active) return;
+
+        // Rafraîchit le jeton Supabase toutes les 5 min pour les longues sessions.
+        tokenTimer = window.setInterval(async () => {
+          const fresh = await getFreshSession();
+          if (fresh?.access_token && active) {
+            await updateDriverBackgroundLocationToken(fresh.access_token);
+          }
+        }, 5 * 60 * 1000);
+      } catch (error) {
+        console.warn('⚠️ [iOS BACKGROUND] Démarrage géolocalisation arrière-plan impossible:', error);
+      }
+    };
+
+    void startBackground();
+
+    return () => {
+      active = false;
+      if (tokenTimer) window.clearInterval(tokenTimer);
+      void stopDriverBackgroundLocation();
     };
   }, [isOnline, driver?.id]);
 

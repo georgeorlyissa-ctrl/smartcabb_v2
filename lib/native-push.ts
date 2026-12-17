@@ -43,6 +43,17 @@ async function isNativePlatform(): Promise<boolean> {
   }
 }
 
+/** Plateforme native réelle : 'ios' | 'android' | 'web'. */
+async function currentPlatform(): Promise<string> {
+  try {
+    const { Capacitor } = await import('@capacitor/core');
+    const platform = Capacitor?.getPlatform?.();
+    return platform || 'web';
+  } catch {
+    return 'web';
+  }
+}
+
 async function appVersion(): Promise<string | null> {
   try {
     const { App } = await import('@capacitor/app');
@@ -56,11 +67,14 @@ async function appVersion(): Promise<string | null> {
 async function saveTokenFor(role: PushRole, userId: string, token: string): Promise<boolean> {
   const endpoint = role === 'driver' ? 'register-driver-token' : 'register-passenger-token';
   const version = await appVersion();
+  const nativePlatform = await currentPlatform();
+  // iOS → 'ios' (token APNs) ; Android → 'native' (token FCM, comportement existant).
+  const platform = nativePlatform === 'ios' ? 'ios' : 'native';
   const body = role === 'driver'
     // `platform`/`appVersion` servent au diagnostic : ils prouvent que le token
     // vient du push NATIF (et non du FCM web, qui n'a pas ce champ).
-    ? { driverId: userId, fcmToken: token, platform: 'native', appVersion: version }
-    : { passengerId: userId, fcmToken: token, platform: 'native', appVersion: version };
+    ? { driverId: userId, fcmToken: token, platform, appVersion: version }
+    : { passengerId: userId, fcmToken: token, platform, appVersion: version };
 
   try {
     const res = await fetch(`${apiBase()}/fcm/${endpoint}`, {
@@ -157,7 +171,7 @@ async function installListeners(PushNotifications: any) {
   await PushNotifications.addListener('registration', async (token: any) => {
     const value = token?.value;
     if (!value) return;
-    console.log('🔔 [NATIVE PUSH] Token FCM natif:', String(value).slice(0, 24) + '...');
+    console.log('🔔 [NATIVE PUSH] Token natif:', String(value).slice(0, 24) + '...');
     try {
       localStorage.setItem('smartcabb_native_push_token', value);
     } catch {}

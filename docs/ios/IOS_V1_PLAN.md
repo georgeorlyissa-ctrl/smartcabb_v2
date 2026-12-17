@@ -63,46 +63,53 @@ Dans ce cas, il faudra modifier `appId` dans `capacitor.config.ts` et `PRODUCT_B
 
 ---
 
-## 3. Push notifications iOS (à implémenter en phase 2)
+## 3. Push notifications iOS (APNs direct implémenté en phase 2)
 
-État actuel :
-- `@capacitor/push-notifications` renvoie sur iOS un **token APNs** (alors qu'Android renvoie un token FCM).
-- Le backend envoie aujourd'hui toutes les notifications via **Firebase Admin / FCM** (`sendFCMNotification`).
-- Le stockage KV `fcm_token_<userId>` ne distingue pas encore la plateforme.
+État actuel sur la branche `ios/v1` :
+- `@capacitor/push-notifications` renvoie sur iOS un **token APNs** (hex 64) alors qu'Android renvoie un token FCM.
+- `lib/native-push.ts` transmet désormais `platform: 'ios'` pour iOS (Android conserve `platform: 'native'`).
+- `/fcm/register-passenger-token` enregistre `fcmPlatform` et `fcmAppVersion` (comme le chauffeur).
+- `supabase/functions/make-server-2eb02e52/apns-sender.ts` implémente l'envoi APNs direct :
+  - JWT ES256 (WebCrypto + djwt) avec cache 50 min ;
+  - HTTP/2 POST vers `api.push.apple.com` (ou sandbox), en-têtes `apns-topic`, `apns-push-type: alert`, `apns-priority: 10` ;
+  - payload `aps.alert` + `aps.sound` + `aps.badge` + `content-available`, données métier à la racine de `userInfo` (lues par `notification.data` dans `lib/native-push.ts`) ;
+  - mode `APNS_ENV=auto` : retry automatique sandbox si `BadDeviceToken` / `DeviceTokenNotForTopic` ;
+  - secrets : `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (contenu .p8), `APNS_BUNDLE_ID` (défaut `com.smartcabb.app`), `APNS_ENV` (`auto` par défaut).
+- `sendFCMNotification()` route automatiquement les tokens APNs (regex hex 64) vers `sendAPNsNotification()` ; tous les appelants existants (courses, réservations, broadcast, test) fonctionnent sans modification.
+- `isFirebaseAdminConfigured()` retourne vrai si FCM **ou** APNs est configuré ; `/fcm/status` expose `apnsConfigured`.
 
-Deux options :
+À faire lors de l'ouverture du compte Apple :
+1. Créer la clé APNs `.p8` et récupérer `Key ID` + `Team ID`.
+2. Ajouter les secrets Supabase **staging puis production**.
+3. Déployer l'Edge Function (avec le CORS iOS) sur staging puis production.
+4. Tester notification course app en arrière-plan / app tuée sur iPhone réel via TestFlight.
 
-### Option recommandée : envoi APNs direct depuis l'Edge Function
-- Ajouter un module `apns.ts` (JWT ES256 avec la clé `.p8` via WebCrypto, HTTP/2 vers `api.push.apple.com`).
-- Secrets Supabase à ajouter : `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY`, `APNS_BUNDLE_ID` (`com.smartcabb.app`), `APNS_ENV` (`development`/`production`).
-- Enregistrer la plateforme du token : `platform: 'ios'` dans `/fcm/register-driver-token` et `/fcm/register-passenger-token` + clé `push_platform_<userId>`.
-- Router chaque envoi : token iOS → APNs, token Android/web → FCM existant.
-- Payload APNs : `aps.alert` (title/body), `aps.sound: "default"`, `aps.badge`, et données métier (`type`, `rideId`, etc.) au premier niveau ou sous `data` selon le format attendu par `lib/native-push.ts`.
-- Avantage : pas de SDK Firebase côté iOS, pas de conflit de dépendances Firebase 13.
-
-### Option alternative : Firebase Messaging iOS
-- Ajouter `GoogleService-Info.plist`, le SDK Firebase Messaging (via `@capacitor-firebase/messaging` ou intégration native), configurer la clé APNs dans Firebase Console, obtenir des tokens FCM iOS.
-- Attention : `@capacitor-firebase/messaging` 8.x demande `firebase ^12.6.0` alors que le projet web est en `firebase ^13.5.0` → risque de conflit de dépendances.
+> `APNS_ENV=development` pour les builds Xcode debug, `production` pour TestFlight/App Store ; laisser `auto` en test.
 
 ---
 
-## 4. Géolocalisation chauffeur en arrière-plan (obligatoire)
+## 4. Géolocalisation chauffeur en arrière-plan (plugin natif implémenté en phase 2)
 
-Le plugin `@capacitor/geolocation` ne fournit pas de service d'arrière-plan fiable pour les mises à jour continues quand la WebView est suspendue par iOS.
+Le plugin `@capacitor/geolocation` ne fournit pas de service d'arrière-plan fiable quand la WebView est suspendue. Un plugin natif Swift a donc été ajouté :
 
-À implémenter en phase 2 (nécessite un build Xcode/macOS pour compiler et tester) :
-- Plugin Capacitor natif Swift (ou plugin communautaire compatible Capacitor 8 validé sur Mac) basé sur `CLLocationManager` :
-  - `allowsBackgroundLocationUpdates = true`
-  - `pausesLocationUpdatesAutomatically = false`
-  - `desiredAccuracy = kCLLocationAccuracyBest` / `distanceFilter` adapté
-  - `showsBackgroundLocationIndicator = true`
-- Info.plist déjà prêt :
-  - `NSLocationAlwaysAndWhenInUseUsageDescription`
-  - `NSLocationWhenInUseUsageDescription`
-  - `UIBackgroundModes` = `location`
-- Envoyer la position au backend via l'API existante de mise à jour de position chauffeur (ou un endpoint dédié) avec le jeton de session ; gérer la reconnexion et la batterie.
-- Demander `When In Use` puis `Always` au bon moment (pendant une course / mise en ligne chauffeur), avec écran explicatif — Apple refuse les demandes `Always` sans justification claire.
-- Prévoir une justification App Store Review : l'app chauffeur a besoin de la position en arrière-plan pour recevoir les courses, guider le passager et sécuriser la course. Décrire précisément dans les notes de review et fournir un compte de démonstration chauffeur.
+- `ios/App/App/BackgroundLocationPlugin.swift` (`jsName: BackgroundLocation`) :
+  - `CLLocationManager` avec `allowsBackgroundLocationUpdates = true`, `pausesLocationUpdatesAutomatically = false`, `showsBackgroundLocationIndicator = true`, `desiredAccuracy = kCLLocationAccuracyBest`, `distanceFilter` configurable (10 m par défaut) ;
+  - demande `When In Use` puis `Always` (obligatoire pour l'arrière-plan) ;
+  - filtre les envois : intervalle minimal 5 s (configurable) et déplacement minimal 10 m ;
+  - envoie directement `POST /drivers/:driverId/location` avec `Authorization: Bearer <accessToken>` (même quand la WebView est en arrière-plan) ;
+  - méthodes JS : `start`, `stop`, `updateToken`, `isRunning`, `checkPermissions`, `requestPermissions` ; événements `locationUpdate`, `locationError`, `uploadError`.
+- `lib/background-location.ts` : wrapper Capacitor `registerPlugin('BackgroundLocation')`, no-op sur web/Android.
+- `components/driver/DriverDashboardNew.tsx` : démarre le plugin iOS quand le chauffeur passe **en ligne**, s'arrête à la mise hors ligne / démontage, et rafraîchit le jeton toutes les 5 min via `getFreshSession()`.
+- `scripts/cap-sync-ios.mjs` ajoute `BackgroundLocationPlugin` à `packageClassList` dans `capacitor.config.json` après chaque `cap sync` (le CLI ne connaît pas ce plugin local).
+- `BackgroundLocationPlugin.swift` est ajouté à la cible Xcode (Sources).
+- Info.plist déjà prêt : `NSLocationAlwaysAndWhenInUseUsageDescription`, `NSLocationWhenInUseUsageDescription`, `UIBackgroundModes = location`.
+
+### À tester / renforcer sur iPhone réel
+- Compilation Xcode via le workflow macOS (le plugin Swift n'a pas encore été compilé).
+- Flux des permissions : `When In Use` → `Always`, puis vérifier la position reçue côté passager écran verrouillé / app en arrière-plan.
+- Rafraîchissement du jeton Supabase si l'app reste en arrière-plan plus d'1 h (le timer JS de 5 min fonctionne si la WebView reste active ; sinon prévoir un refresh natif ou un jeton dédié).
+- Consommation batterie et politique Apple : fournir un compte chauffeur de démo et expliquer l'usage en arrière-plan dans les notes de review.
+- Le suivi JS existant (`PreciseGPSTracker`) reste actif au premier plan ; sur iOS les deux peuvent émettre (à fusionner plus tard si nécessaire).
 
 ---
 
@@ -143,13 +150,16 @@ Workflow manuel : `.github/workflows/ios-build.yml`
 - Workflow CI macOS manuel.
 - Documentation.
 
-### Phase 2 — Dès que le compte Apple est actif
-1. Créer App ID / App Store Connect / clés APNs et API.
-2. Lancer le workflow iOS pour valider la compilation simulateur.
-3. Implémenter l'envoi APNs (ou Firebase Messaging) + plateforme des tokens.
-4. Implémenter la géolocalisation arrière-plan native.
-5. Ajouter l'upload TestFlight (signature).
-6. Tester sur iPhone réel via TestFlight (passager + chauffeur).
+### Phase 2 — Code implémenté sur `ios/v1`, à compiler/tester avec le compte Apple
+- [x] Envoi APNs direct (`apns-sender.ts`) + routage automatique des tokens APNs dans `sendFCMNotification()`.
+- [x] Plateforme des tokens (`platform: 'ios'` côté `native-push.ts`, `fcmPlatform` côté passager).
+- [x] Plugin natif de géolocalisation arrière-plan (`BackgroundLocationPlugin.swift` + `lib/background-location.ts` + intégration chauffeur).
+- [x] Statut APNs exposé dans `/fcm/status`.
+- [ ] Créer App ID / App Store Connect / clés APNs `.p8` + clé API.
+- [ ] Configurer secrets Supabase APNs (staging puis prod) et déployer l'Edge Function.
+- [ ] Lancer le workflow iOS pour compiler le simulateur (vérifier le plugin Swift).
+- [ ] Ajouter l'upload TestFlight (signature).
+- [ ] Tester sur iPhone réel via TestFlight : permissions, géoloc arrière-plan, notifications app tuée/verrouillée.
 
 ### Phase 3 — Soumission App Store
 1. Compléter la fiche App Store, captures, confidentialité, notes de review.
