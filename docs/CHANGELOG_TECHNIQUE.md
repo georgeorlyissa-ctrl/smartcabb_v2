@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-17 (117) — Play Store : QR code d'opt-in pour les testeurs
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `6a6818b` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : docs / play-store
 - **Objectif** : fournir un QR code prêt à diffuser pour que les testeurs rejoignent le test fermé Play Store.
