@@ -53,6 +53,10 @@ const ALLOWED_ORIGINS = new Set([
   "https://www.smartcabb.com",
   "https://smartcabb.com",
   "https://www.smartcabb.cd",
+  // App iOS Capacitor avec assets embarqués (WKWebView local, sans server.url).
+  // Sans cette origine, les appels API depuis l'app iOS seraient bloqués par CORS.
+  "capacitor://localhost",
+  "https://localhost",
   "https://smartcabb.cd",
   "capacitor://localhost",
   "ionic://localhost",

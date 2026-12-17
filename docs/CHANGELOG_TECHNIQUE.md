@@ -42,6 +42,49 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-17 (118) — iOS : amorçage du projet Capacitor iOS (branche `ios/v1`)
+
+- **Commit** : `à venir` (branche `ios/v1` isolée — **pas de push sur `main`**)
+- **Auteur** : agent OpenCode
+- **Type** : feat / ios
+- **Objectif** : démarrer la version iOS en parallèle du test fermé Play Store sans aucun impact sur Android/web/production.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `package.json`, `package-lock.json` | Ajout `@capacitor/ios` 8.7.1 + script `ios:sync` |
+| `capacitor.config.ts` | Config iOS avec assets embarqués (`SMARTCABB_TARGET=ios`) ; Android inchangé |
+| `scripts/cap-sync-ios.mjs` | Wrapper de synchronisation iOS Capacitor |
+| `supabase/functions/make-server-2eb02e52/index.ts` | CORS : ajout origines Capacitor iOS `capacitor://localhost` et `https://localhost` |
+| `ios/**` | Projet Xcode généré (SPM, iOS 15+), Info.plist permissions/background modes, AppDelegate push, entitlements, PrivacyInfo, icône/splash |
+| `.github/workflows/ios-build.yml` | Workflow manuel macOS : build simulateur sans signature, sans impact sur le CI existant |
+| `docs/ios/IOS_V1_PLAN.md` | Plan complet iOS V1 (prérequis Apple, APNs, géoloc arrière-plan, feuille de route) |
+
+### Description technique
+- Projet iOS généré avec `npx cap add ios` (Capacitor 8.7.1, Swift Package Manager, cible iOS 15).
+- `SMARTCABB_TARGET=ios` retire `server.url` et embarque `dist` dans l'app (conformité App Store 4.2).
+- `Info.plist` : descriptions de confidentialité localisation/contacts/photos/caméra, `UIBackgroundModes` location + remote-notification.
+- `AppDelegate.swift` : pont APNs vers `@capacitor/push-notifications`.
+- Entitlement `aps-environment` et `PrivacyInfo.xcprivacy` ajoutés à la cible Xcode.
+- Workflow iOS uniquement `workflow_dispatch` : ne se déclenche pas sur push `main`.
+
+### Impact produit
+- Aucun impact sur l'application Android, le site web ou le test fermé Play Store (travail isolé sur branche).
+- La modification CORS n'est pas déployée tant que la branche n'est pas fusionnée/déployée.
+
+### Risques & rollback
+- **Risque** : le projet iOS n'est pas encore compilé sur macOS (workflow à lancer dès que possible) ; la géoloc arrière-plan et APNs restent à implémenter en phase 2.
+- **Rollback** : supprimer la branche `ios/v1` ; `main` n'est pas affecté.
+
+### Tests / vérifications
+- [x] `npm run build` OK dans le worktree
+- [x] `npx cap add ios` / `npm run ios:sync` OK (projet Xcode 8.7.1, SPM, 5 plugins)
+- [x] Décodage/icônes générés sans alpha (1024×1024)
+- [ ] Build macOS via workflow `ios-build.yml` (à lancer après push de la branche)
+- [ ] `npx tsc --noEmit` (hors erreurs pré-existantes `_headers/Code-component-*.tsx`)
+
+---
+
 ## 2026-12-17 (117) — Play Store : QR code d'opt-in pour les testeurs
 
 - **Commit** : `6a6818b` (branche `main`, poussé sur `origin`)
