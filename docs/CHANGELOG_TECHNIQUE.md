@@ -42,6 +42,36 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-17 (117) — Play Store : QR code d'opt-in pour les testeurs
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : docs / play-store
+- **Objectif** : fournir un QR code prêt à diffuser pour que les testeurs rejoignent le test fermé Play Store.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `public/qr/qr-testeurs.png` | QR code 1024 px (correction H) vers `https://play.google.com/apps/testing/com.smartcabb.app` |
+
+### Description technique
+- Généré avec `qrcode` (`npx qrcode -w 1024 -e H`) et vérifié par décodage (`zxing-cpp` → URL exacte).
+- Copie utilisateur : `C:\Users\smart\Downloads\QR_TESTEURS_SmartCabb.png`.
+- Les anciens QR (`qr-site`, `qr-passager`, `qr-driver`) restent inchangés et valides.
+
+### Impact produit
+- Aucun impact runtime ; outil de diffusion pour le test fermé.
+
+### Risques & rollback
+- **Risque** : le QR ouvre la page web d'opt-in ; le testeur doit utiliser le Gmail ajouté à la liste des testeurs et cliquer sur « Become a tester ».
+- **Rollback** : supprimer le fichier / `git revert`.
+
+### Tests / vérifications
+- [x] Décodage du QR : `https://play.google.com/apps/testing/com.smartcabb.app`
+- [x] Copie dans Downloads
+
+---
+
 ## 2026-12-17 (116) — Sécurité : purge Storage et clé passager de l'admin
 
 - **Commit** : `4cd4381` (branche `main`, poussé sur `origin`)
