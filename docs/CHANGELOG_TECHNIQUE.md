@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-20 (120) — Paiements : étude comparative PawaPay vs EJPay
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `411b27b` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : docs / payments
 - **Objectif** : analyser l'offre PawaPay (RDC, tarifs, API, produits) et la comparer à l'intégration EJPay existante.
