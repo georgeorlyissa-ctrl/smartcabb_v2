@@ -42,6 +42,36 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-20 (120) — Paiements : étude comparative PawaPay vs EJPay
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : docs / payments
+- **Objectif** : analyser l'offre PawaPay (RDC, tarifs, API, produits) et la comparer à l'intégration EJPay existante.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `docs/payments/PAWAPAY_VS_EJPAY.md` | Étude comparative complète (couverture, tarifs, API, sécurité, settlement, recommandations) |
+
+### Description technique
+- Synthèse de l'offre PawaPay (24 pays, RDC : Airtel/Orange/Vodacom M-Pesa sans Afrimoney, CDF/USD, tarifs publics 2,5–3,2 % collecte et 1–2,16 % payout hors taxes, settlement T+2 à T+11, sandbox, API v2, callbacks signés, refunds/remittances/payment page).
+- Rappel de l'intégration EJPay existante (4 opérateurs dont Afrimoney, OAuth 2.0, HMAC-SHA512, idempotence, flux métier et UI déjà branchés).
+- Recommandation : conserver EJPay en principal pour le lancement, utiliser PawaPay comme benchmark tarifaire et second fournisseur / option d'expansion multi-pays ; demander la grille tarifaire écrite EJPay.
+
+### Impact produit
+- Aucun impact code/runtime ; document d'aide à la décision.
+
+### Risques & rollback
+- **Risque** : tarifs PawaPay susceptibles d'évoluer (vérifier au contrat) ; grille EJPay à confirmer.
+- **Rollback** : supprimer le document / `git revert`.
+
+### Tests / vérifications
+- [x] Sources PawaPay publiques consultées le 20/12/2026
+- [x] Documentation EJPay interne relue
+
+---
+
 ## 2026-12-17 (117) — Play Store : QR code d'opt-in pour les testeurs
 
 - **Commit** : `6a6818b` (branche `main`, poussé sur `origin`)
