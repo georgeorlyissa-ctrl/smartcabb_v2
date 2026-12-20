@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-20 (121) — Paiements : export Word de l'étude PawaPay vs EJPay
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `ad87b02` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : docs / payments
 - **Objectif** : fournir une version Word éditable de l'étude comparative PawaPay vs EJPay.
