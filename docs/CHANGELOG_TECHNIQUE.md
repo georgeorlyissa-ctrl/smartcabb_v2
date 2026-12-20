@@ -42,6 +42,35 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-20 (121) — Paiements : export Word de l'étude PawaPay vs EJPay
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : docs / payments
+- **Objectif** : fournir une version Word éditable de l'étude comparative PawaPay vs EJPay.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `docs/payments/PAWAPAY_VS_EJPAY.docx` | Export Word mis en forme (titres, tableaux, en-tête/pied de page, pagination) |
+| `docs/payments/PAWAPAY_VS_EJPAY.md` | Correction d'un `**` résiduel dans le titre 2.4 |
+
+### Description technique
+- Génération via `python-docx` à partir du Markdown de l'étude.
+- Copie utilisateur : `C:\Users\smart\Downloads\PAWAPAY_VS_EJPAY_SmartCabb.docx`.
+
+### Impact produit
+- Aucun impact code/runtime ; document de travail éditable.
+
+### Risques & rollback
+- **Rollback** : supprimer les fichiers / `git revert`.
+
+### Tests / vérifications
+- [x] Relecture du `.docx` via python-docx (122 paragraphes, 4 tableaux, aucun balisage Markdown résiduel)
+- [x] Copie dans Downloads
+
+---
+
 ## 2026-12-20 (120) — Paiements : étude comparative PawaPay vs EJPay
 
 - **Commit** : `411b27b` (branche `main`, poussé sur `origin`)

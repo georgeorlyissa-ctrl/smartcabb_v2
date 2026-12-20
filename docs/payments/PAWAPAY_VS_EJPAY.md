@@ -58,7 +58,7 @@
 - **Reprises** : jusqu'à **8 tentatives de callback sur ~25 minutes** ; renvoi manuel/API possible pendant **90 jours** ; polling de statut toujours disponible.
 - **Sandbox** : compte gratuit auto-inscrit, totalement isolé de la production, avec dashboard et tokens dédiés.
 
-### 2.4 Tarifs PawaPay RDC (grille publique au 20/12/2026, hors taxes)**
+### 2.4 Tarifs PawaPay RDC (grille publique au 20/12/2026, hors taxes)
 
 | Opérateur RDC | Collecte (payée par le marchand) | Détail collecte | Décaissement | Détail décaissement |
 |---|---:|---|---:|---|
