@@ -42,6 +42,36 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-22 (122) — Scaling : plan technique chiffré pour 100 000 visiteurs
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : docs / performance
+- **Objectif** : préparer un plan technique chiffré (trafic, goulots, architecture cible, effort, coûts, SLO) pour absorber 100 000 visiteurs avec Vercel Pro.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `docs/SCALING_PLAN_100K.md` | Plan technique chiffré complet (scénarios A/B/C, modèle de requêtes, phases 0 à 3, coûts, SLO, risques) |
+
+### Description technique
+- Analyse des goulots actuels : polling `useAdminConfig` (config/get + config/version toutes les 60 s), Edge Function unique, table KV unique, limiteur global désactivé, reverse geocode à chaque GPS, OSM/Nominatim public.
+- Architecture cible : cache CDN de la config, réduction du polling, `/app/bootstrap`, cache mémoire Edge, rate limiting/WAF, tables dédiées pour les écritures chaudes.
+- Chiffrage : 14–21 jours-homme pour Phases 0–2, 29–46 jours avec Phase 3 ; coûts infra estimés 45–65 $/mois (100k/mois), 70–155 $/mois (100k/jour), 155–365 $/mois (pic viral), hors SMS/cartes/taxes.
+
+### Impact produit
+- Aucun impact code/runtime ; document de cadrage pour les optimisations de charge à venir.
+
+### Risques & rollback
+- **Risque** : tarifs publics susceptibles d'évoluer ; les coûts sont des estimations hors taxes et hors services tiers.
+- **Rollback** : supprimer le document / `git revert`.
+
+### Tests / vérifications
+- [x] Tarifs Vercel Pro / Supabase Pro / Cloudflare vérifiés (décembre 2026)
+- [x] Code des hooks et Edge Function analysé pour le modèle de trafic
+
+---
+
 ## 2026-12-20 (121) — Paiements : export Word de l'étude PawaPay vs EJPay
 
 - **Commit** : `ad87b02` (branche `main`, poussé sur `origin`)
