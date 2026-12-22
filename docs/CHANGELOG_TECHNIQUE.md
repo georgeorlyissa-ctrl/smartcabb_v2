@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-22 (122) — Scaling : plan technique chiffré pour 100 000 visiteurs
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `a405b5e` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : docs / performance
 - **Objectif** : préparer un plan technique chiffré (trafic, goulots, architecture cible, effort, coûts, SLO) pour absorber 100 000 visiteurs avec Vercel Pro.
