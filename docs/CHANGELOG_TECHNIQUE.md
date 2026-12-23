@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-23 (123) — Scaling Phase 1 : cache config CDN, polling réduit, budgets OTP/SMS
 
-- **Commit** : `à venir` (branche `perf/phase1` isolée — **pas de push sur `main`**)
+- **Commit** : `6b5de28` (branche `perf/phase1` isolée — **pas de push sur `main`**)
 - **Auteur** : agent OpenCode
 - **Type** : perf / security
 - **Objectif** : implémenter la Phase 1 du plan de scaling 100k visiteurs (cache config, réduction du polling, cache mémoire Edge, plafonds OTP/SMS).
