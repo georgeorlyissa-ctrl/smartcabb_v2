@@ -70,6 +70,40 @@ async function kvSet(key: string, value: any): Promise<void> {
   } catch (e) { console.error("KV set error:", key, e); throw e; }
 }
 
+// ─── Cache mémoire court de la configuration (par isolate) ───────────────────
+// La config globale est lue sur presque toutes les routes (/auth, /otp, /sms,
+// /config…). Un TTL de 30 s réduit fortement les lectures KV sans retarder
+// sensiblement la propagation d'une modification admin (invalidée localement
+// dans /update ; 30 s max sur les autres isolates).
+
+const CONFIG_CACHE_TTL_MS = 30_000;
+let configCache: { value: any; expiresAt: number } | null = null;
+
+function rememberConfig(value: any): void {
+  configCache = { value, expiresAt: Date.now() + CONFIG_CACHE_TTL_MS };
+}
+
+function cachedConfigIfFresh(): any | null {
+  if (configCache && configCache.expiresAt > Date.now()) return configCache.value;
+  return null;
+}
+
+async function kvGetConfigCachedStrict(): Promise<any | null> {
+  const cached = cachedConfigIfFresh();
+  if (cached !== null) return cached;
+  const stored = await kvGetStrict(CONFIG_KEY);
+  if (stored) rememberConfig(stored);
+  return stored;
+}
+
+async function kvGetConfigCached(): Promise<any | null> {
+  const cached = cachedConfigIfFresh();
+  if (cached !== null) return cached;
+  const stored = await kvGet(CONFIG_KEY);
+  if (stored) rememberConfig(stored);
+  return stored;
+}
+
 // ─── Config par défaut ────────────────────────────────────────────────────────
 
 const DEFAULT_CONFIG = {
@@ -109,7 +143,7 @@ app.get("/get", async (c) => {
 
     let stored: any;
     try {
-      stored = await kvGetStrict(CONFIG_KEY);
+      stored = await kvGetConfigCachedStrict();
     } catch (e) {
       // ⛔ Ne JAMAIS écrire les valeurs par défaut ici : cela écraserait le vrai
       // taux de change. Le client garde son cache et réessaiera.
@@ -126,6 +160,7 @@ app.get("/get", async (c) => {
         }
         if (Object.keys(cleaned).length !== Object.keys(stored).length) {
           await kvSet(CONFIG_KEY, cleaned);
+          rememberConfig(cleaned);
           console.log("🧹 [CONFIG/GET] Nettoyage des clés numériques dans la config stockée");
         }
       }
@@ -139,12 +174,14 @@ app.get("/get", async (c) => {
         await kvSet(CONFIG_KEY, completed);
         console.log("🧹 [CONFIG/GET] Config complétée avec les valeurs par défaut");
       }
+      rememberConfig(completed);
       return c.json({ success: true, config: completed });
     }
 
     // Première utilisation : sauvegarder les valeurs par défaut
     console.log("ℹ️ [CONFIG/GET] Aucune config trouvée, utilisation des valeurs par défaut");
     await kvSet(CONFIG_KEY, DEFAULT_CONFIG);
+    rememberConfig(DEFAULT_CONFIG);
     return c.json({ success: true, config: DEFAULT_CONFIG });
   } catch (error) {
     console.error("❌ [CONFIG/GET] Erreur:", error);
@@ -256,6 +293,7 @@ app.post("/update", async (c) => {
     }
 
     await kvSet(CONFIG_KEY, merged);
+    rememberConfig(merged);
 
     // ─── Log the config change as an event so all apps can detect it ─────────
     const eventId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -296,7 +334,7 @@ app.post("/update", async (c) => {
 // ─── GET /version — Version légère pour polling cross-app ────────────────────
 app.get("/version", async (c) => {
   try {
-    const stored = await kvGet(CONFIG_KEY);
+    const stored = await kvGetConfigCached();
     return c.json({
       success:       true,
       lastUpdated:   stored?.lastUpdated   ?? null,

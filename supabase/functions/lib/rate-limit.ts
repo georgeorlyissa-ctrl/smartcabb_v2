@@ -189,3 +189,26 @@ export function rateLimitAuth(maxRequests?: number, windowMs = WINDOW_MS) {
  * Alias historique utilisé par `auth-routes.ts` (`rateLimiter()`).
  */
 export const rateLimiter = rateLimitAuth;
+
+/**
+ * Lit un entier positif dans les secrets Supabase (0/absent = désactivé).
+ */
+export function readEnvPositiveInt(name: string, fallback = 0): number {
+  const raw = Deno.env.get(name);
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+/**
+ * Plafond quotidien GLOBAL (tous utilisateurs confondus) pour un budget
+ * coûteux (OTP, SMS). Fail-open comme les autres limiteurs. Désactivé si max <= 0.
+ */
+export async function consumeDailyGlobalBudget(
+  bucket: string,
+  max: number,
+): Promise<{ allowed: boolean; retryAfterSeconds: number }> {
+  if (!(max > 0)) return { allowed: true, retryAfterSeconds: 0 };
+  const day = new Date().toISOString().slice(0, 10);
+  return consumeRateLimit(`daily_${bucket}`, day, max, 24 * 3600 * 1000);
+}

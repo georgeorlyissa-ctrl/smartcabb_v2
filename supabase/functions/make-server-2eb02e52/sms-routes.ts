@@ -13,7 +13,11 @@ import { Hono } from "npm:hono";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { normalizePhoneNumber, isValidPhoneNumber } from "./phone-utils.ts";
 import { get as kvGet, set as kvSet, getByPrefix as kvGetByPrefix } from "./kv-wrapper.ts";
-import { consumeRateLimit } from "../lib/rate-limit.ts";
+import {
+  consumeDailyGlobalBudget,
+  consumeRateLimit,
+  readEnvPositiveInt,
+} from "../lib/rate-limit.ts";
 import {
   ejSmsConfigured,
   ejSmsDiagnostics,
@@ -299,6 +303,22 @@ app.post("/send", async (c) => {
     if (!ejSmsConfigured()) {
       console.error("❌ [SMS/SEND] Secrets EJ SMS manquants");
       return c.json({ success: false, error: "SMS non configuré côté serveur (EJ SMS)" }, 500);
+    }
+
+    // Plafond quotidien global optionnel (protection budget EJ SMS).
+    // Secret Supabase : SMS_DAILY_BUDGET_MAX (0/absent = désactivé).
+    const smsDailyBudget = await consumeDailyGlobalBudget(
+      "sms_global_day",
+      readEnvPositiveInt("SMS_DAILY_BUDGET_MAX", 0),
+    );
+    if (!smsDailyBudget.allowed) {
+      console.error("⛔ [SMS/SEND] Plafond quotidien global SMS atteint");
+      return c.json({
+        success: false,
+        error: "Le service d'envoi de SMS est temporairement limité. Réessayez plus tard.",
+        code: "SMS_DAILY_BUDGET_REACHED",
+        retryAfterSeconds: smsDailyBudget.retryAfterSeconds,
+      }, 503);
     }
 
     const result = await sendEjSms({ to: normalized, message });

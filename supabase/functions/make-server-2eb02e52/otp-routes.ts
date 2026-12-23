@@ -16,7 +16,11 @@ import {
   sendOTPViaWhatsApp,
   verifyOTP,
 } from "./otp-core.ts";
-import { consumeRateLimit } from "../lib/rate-limit.ts";
+import {
+  consumeDailyGlobalBudget,
+  consumeRateLimit,
+  readEnvPositiveInt,
+} from "../lib/rate-limit.ts";
 
 const app = new Hono();
 
@@ -142,6 +146,22 @@ app.post("/send", async (c) => {
         error: `Veuillez attendre ${cooldown.retryAfterSeconds}s avant de redemander un code`,
         retryAfterSeconds: cooldown.retryAfterSeconds,
       }, 429);
+    }
+
+    // Plafond quotidien global optionnel (protection budget EJ SMS).
+    // Secret Supabase : OTP_DAILY_BUDGET_MAX (0/absent = désactivé).
+    const otpDailyBudget = await consumeDailyGlobalBudget(
+      "otp_global_day",
+      readEnvPositiveInt("OTP_DAILY_BUDGET_MAX", 0),
+    );
+    if (!otpDailyBudget.allowed) {
+      console.error("⛔ [OTP/SEND] Plafond quotidien global OTP atteint");
+      return c.json({
+        success: false,
+        error: "Le service d'envoi de codes est temporairement limité. Réessayez plus tard.",
+        code: "OTP_DAILY_BUDGET_REACHED",
+        retryAfterSeconds: otpDailyBudget.retryAfterSeconds,
+      }, 503);
     }
 
     const code = await createOTP(normalized, purpose as string);

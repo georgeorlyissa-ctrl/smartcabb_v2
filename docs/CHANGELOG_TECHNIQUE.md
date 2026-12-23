@@ -42,6 +42,48 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-23 (123) — Scaling Phase 1 : cache config CDN, polling réduit, budgets OTP/SMS
+
+- **Commit** : `à venir` (branche `perf/phase1` isolée — **pas de push sur `main`**)
+- **Auteur** : agent OpenCode
+- **Type** : perf / security
+- **Objectif** : implémenter la Phase 1 du plan de scaling 100k visiteurs (cache config, réduction du polling, cache mémoire Edge, plafonds OTP/SMS).
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `api/public-config.ts` | Nouvelle Edge Function Vercel : proxy cache CDN `/api/public-config` et `?version=1` avec micro-cache mémoire isolate et fallback 503 no-store |
+| `hooks/useAdminConfig.ts` | Charge la config via `/api/public-config` (fallback direct Supabase) ; polling 60 s → 5 min, suspendu onglet masqué, vérification conditionnelle au retour d'onglet |
+| `supabase/functions/make-server-2eb02e52/config-routes.ts` | Cache mémoire 30 s de la config dans Edge Function ; invalidé localement dans `/config/update` ; `/version` utilise le cache |
+| `supabase/functions/lib/rate-limit.ts` | Helpers `readEnvPositiveInt` et `consumeDailyGlobalBudget` |
+| `supabase/functions/make-server-2eb02e52/otp-routes.ts` | Plafond quotidien global optionnel `OTP_DAILY_BUDGET_MAX` (503 `OTP_DAILY_BUDGET_REACHED`) |
+| `supabase/functions/make-server-2eb02e52/sms-routes.ts` | Plafond quotidien global optionnel `SMS_DAILY_BUDGET_MAX` (503 `SMS_DAILY_BUDGET_REACHED`) |
+| `docs/SCALING_PHASE1_RUNBOOK.md` | Runbook déploiement, vérifications, WAF/alertes, rollback |
+
+### Description technique
+- Le proxy Vercel Edge met en cache `/api/public-config` (`s-maxage=45`, `stale-while-revalidate=300`) et `?version=1` (`s-maxage=30`), avec cache mémoire 10 s / 5 s par isolate. En cas d'erreur upstream, réponse 503 non cacheable ; le frontend bascule sur l'appel direct Supabase existant.
+- Le polling de version du frontend passe de 60 s à 5 min, ne s'exécute pas quand `document.hidden`, et rattrape au retour sur l'onglet si nécessaire.
+- `smartcabb_global_config` est mise en cache 30 s dans l'Edge Function pour réduire les lectures KV ; `/config/update` met à jour le cache de l'isolate courant (les autres isolates sont rafraîchis sous 30 s).
+- Plafonds OTP/SMS désactivés par défaut ; activables via secrets Supabase, appliqués globalement par jour en plus des quotas par IP/numéro/utilisateur existants.
+
+### Impact produit
+- Aucun impact Android/iOS/paiements. Les endpoints Supabase et le fallback direct restent inchangés.
+- Réduction attendue : > 95 % des appels config servis par le CDN Vercel, polling version divisé par 5, lectures KV config divisées par ~10–30.
+
+### Risques & rollback
+- **Risque** : si le CDN Vercel ne met pas en cache les réponses Edge selon l'environnement, le micro-cache mémoire reste actif et le fallback fonctionne ; à vérifier via `x-vercel-cache` sur le preview.
+- **Risque** : config admin visible avec ≤ 45 s de retard sur les nouveaux visiteurs et ≤ 5 min pour les onglets ouverts (acceptable ; les flags critiques restent fail-closed).
+- **Rollback** : redéployer le commit précédent / retirer `api/public-config.ts` (fallback automatique côté frontend) ; supprimer les secrets `OTP_DAILY_BUDGET_MAX` / `SMS_DAILY_BUDGET_MAX` pour désactiver les plafonds.
+
+### Tests / vérifications
+- [x] `npm run build` OK dans le worktree
+- [x] `npx tsc --noEmit` sans nouvelle erreur sur `api/public-config.ts` et `hooks/useAdminConfig.ts`
+- [x] Test unitaire manuel du handler Edge avec fetch mocké : 200, Cache-Control, cache mémoire (1 appel upstream pour 2 requêtes), version séparée
+- [ ] Vérification preview Vercel (`x-vercel-cache`) à faire après push de la branche
+- [ ] Redéploiement Edge Function Supabase et tests OTP/SMS avec plafond
+
+---
+
 ## 2026-12-22 (122) — Scaling : plan technique chiffré pour 100 000 visiteurs
 
 - **Commit** : `a405b5e` (branche `main`, poussé sur `origin`)

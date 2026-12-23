@@ -8,8 +8,10 @@
  *
  * Stratégie :
  * 1. Lecture immédiate depuis le cache localStorage (instantané)
- * 2. Polling légère toutes les 60s via le endpoint /config/version
- * 3. Si version > connue → re-fetch complet
+ * 2. Chargement via le proxy CDN same-origin `/api/public-config` (fallback
+ *    direct Supabase si le proxy est indisponible / en dev local)
+ * 3. Polling léger toutes les 5 min via `/api/public-config?version=1`
+ *    (suspendu quand l'onglet est masqué) ; si version > connue → re-fetch
  * 4. Écoute BroadcastChannel pour les mises à jour du même navigateur
  */
 
@@ -18,6 +20,9 @@ import { projectId, publicAnonKey } from '../utils/supabase/info';
 import { DEFAULT_RIDE_ORDERING_MESSAGE } from '../lib/config-sync';
 
 const API = `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52`;
+const PUBLIC_CONFIG_ENDPOINT = '/api/public-config';
+const PUBLIC_VERSION_ENDPOINT = '/api/public-config?version=1';
+const CONFIG_POLL_INTERVAL_MS = 5 * 60 * 1000;
 const CACHE_KEY    = 'smartcabb_config_cache';
 const LEGACY_KEY   = 'smartcab_system_settings';
 
@@ -77,22 +82,31 @@ function readCache(): AdminConfig {
   return DEFAULTS;
 }
 
-async function fetchConfig(): Promise<AdminConfig> {
-  const resp = await fetch(`${API}/config/get`, {
+async function fetchJsonWithDirectFallback(proxyUrl: string, directPath: string): Promise<any> {
+  // 1) Proxy CDN same-origin (Vercel Edge, cache partagé)
+  try {
+    const proxyResp = await fetch(proxyUrl, { headers: { Accept: 'application/json' } });
+    if (proxyResp.ok) return await proxyResp.json();
+  } catch (_) {
+    // Proxy indisponible (dev local, panne Vercel) → fallback direct Supabase.
+  }
+
+  // 2) Fallback direct vers l'Edge Function Supabase
+  const resp = await fetch(`${API}${directPath}`, {
     headers: { 'Authorization': `Bearer ${publicAnonKey}` }
   });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  const data = await resp.json();
-  if (data.success && data.config) return { ...DEFAULTS, ...data.config };
+  return await resp.json();
+}
+
+async function fetchConfig(): Promise<AdminConfig> {
+  const data = await fetchJsonWithDirectFallback(PUBLIC_CONFIG_ENDPOINT, '/config/get');
+  if (data?.success && data.config) return { ...DEFAULTS, ...data.config };
   throw new Error('Invalid response');
 }
 
 async function fetchVersion(): Promise<{ configVersion: number; lastUpdated: string }> {
-  const resp = await fetch(`${API}/config/version`, {
-    headers: { 'Authorization': `Bearer ${publicAnonKey}` }
-  });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  return resp.json();
+  return await fetchJsonWithDirectFallback(PUBLIC_VERSION_ENDPOINT, '/config/version');
 }
 
 export function useAdminConfig() {
@@ -131,9 +145,13 @@ export function useAdminConfig() {
       .catch(() => { /* Silencieux — cache local suffisant */ });
   }, []);
 
-  // ─ Polling toutes les 60s ─────────────────────────────────────────────────
+  // ─ Polling toutes les 5 min (uniquement onglet visible) ──────────────────
   useEffect(() => {
-    const poll = setInterval(async () => {
+    let lastCheck = Date.now();
+
+    const checkVersion = async () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      lastCheck = Date.now();
       try {
         const { configVersion } = await fetchVersion();
         if (configVersion > versionRef.current) {
@@ -142,8 +160,27 @@ export function useAdminConfig() {
           applyConfig(fresh);
         }
       } catch (_) {}
-    }, 60_000);
-    return () => clearInterval(poll);
+    };
+
+    const poll = setInterval(checkVersion, CONFIG_POLL_INTERVAL_MS);
+
+    // Au retour sur l'onglet : vérifier seulement si la dernière vérification
+    // date de plus de 5 minutes (évite un appel API à chaque changement d'onglet).
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastCheck > CONFIG_POLL_INTERVAL_MS) {
+        void checkVersion();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+    }
+
+    return () => {
+      clearInterval(poll);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+      }
+    };
   }, []);
 
   // ─ BroadcastChannel (même navigateur, autres onglets) ────────────────────
