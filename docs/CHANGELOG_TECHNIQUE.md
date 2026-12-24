@@ -42,6 +42,34 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-24 (126) — Site vitrine : bandeau de vœux 2027 embelli
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : feat / site vitrine
+- **Objectif** : rendre le bandeau de vœux 2027 plus élégant et festif dans les heros des pages vitrine.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `components/NewYearInlineBanner2027.tsx` | Refonte visuelle : bordure or dégradée animée, fond bleu nuit translucide, titre or, étoiles scintillantes, coins arrondis mobile |
+
+### Description technique
+- Bordure dégradée or/blanc animée (`ny27InlineShine`), fond bleu nuit avec halo doré et flou d'arrière-plan, titre en dégradé doré, deux étoiles animées, responsive (coins arrondis et séparateur masqué sur mobile), animations désactivées si `prefers-reduced-motion`.
+
+### Impact produit
+- Bandeau plus premium et lisible sur les photos sombres des heros ; aucun changement de comportement.
+
+### Risques & rollback
+- **Risque** : très faible (CSS/JSX uniquement).
+- **Rollback** : `git revert` du commit.
+
+### Tests / vérifications
+- [x] `npm run build`
+- [ ] Vérification visuelle après déploiement Vercel
+
+---
+
 ## 2026-12-24 (125) — Site vitrine : vœux 2027 intégrés dans les pages + retrait de l'icône 🚕
 
 - **Commit** : `a91ea1e` (branche `main`, poussé sur `origin`)
