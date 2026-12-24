@@ -42,6 +42,39 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-24 (124) — Site vitrine : message de vœux Bonne année 2027
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : feat / site vitrine
+- **Objectif** : souhaiter une bonne année 2027 aux visiteurs du site de façon attractive, sans gêner l'application ni l'admin.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `components/NewYearGreeting2027.tsx` | Nouveau message de vœux 2027 (modale festive, FR/EN, responsive, accessible) |
+| `App.tsx` | Montage global du composant dans les providers |
+
+### Description technique
+- Modale affichée une seule fois par navigateur (`localStorage`), uniquement sur les pages vitrine (`/`, `/services`, `/drivers`, `/commander`, `/reserver`, `/contact`, `/about`) et pendant la période du 20/12/2026 au 31/01/2027.
+- Design festif aux couleurs SmartCabb (bleu nuit + or), animation d'entrée, étoiles scintillantes, fermeture par bouton, clic extérieur ou touche Échap ; respect de `prefers-reduced-motion`.
+- Textes bilingues FR/EN via `useLanguage`.
+- Aucun affichage dans `/app/*`, `/driver/*`, `/admin/*`.
+
+### Impact produit
+- Les visiteurs du site voient un message de vœux chaleureux et soigné à leur première visite ; l'application passager/chauffeur et l'admin ne sont pas impactés.
+
+### Risques & rollback
+- **Risque** : très faible ; message non bloquant pour la navigation (fermeture immédiate), disparition automatique après le 31/01/2027.
+- **Rollback** : retirer `<NewYearGreeting2027 />` de `App.tsx` ou supprimer le composant.
+
+### Tests / vérifications
+- [ ] `npm run build`
+- [ ] Vérification visuelle desktop/mobile
+- [ ] `npx tsc --noEmit` (hors erreurs pré-existantes)
+
+---
+
 ## 2026-12-23 (123) — Scaling Phase 1 : cache config CDN, polling réduit, budgets OTP/SMS
 
 - **Commit** : `6b5de28` (fusionné sur `main` le 23/12/2026)

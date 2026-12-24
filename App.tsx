@@ -64,6 +64,7 @@ console.log('');
 
 // 🎯 AppRouter (statique — contient le SplashScreen, doit charger en premier)
 import { AppRouter } from './components/AppRouter';
+import { NewYearGreeting2027 } from './components/NewYearGreeting2027';
 
 // 🌐 Pages — chargées à la demande (lazy) pour un démarrage rapide et fluide
 const LandingPage = lazyWithRetry(() => import('./pages/LandingPage').then(m => ({ default: m.LandingPage })));
@@ -429,6 +430,7 @@ function App() {
               />
               <ExchangeRateSync />
               <MaintenanceBanner />
+              <NewYearGreeting2027 />
               <PageTransition />
               <ScrollReveal />
 
