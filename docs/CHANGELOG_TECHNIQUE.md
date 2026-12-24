@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-24 (126) — Site vitrine : bandeau de vœux 2027 embelli
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `1333e66` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : feat / site vitrine
 - **Objectif** : rendre le bandeau de vœux 2027 plus élégant et festif dans les heros des pages vitrine.
