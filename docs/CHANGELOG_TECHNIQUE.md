@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-24 (125) — Site vitrine : vœux 2027 intégrés dans les pages + retrait de l'icône 🚕
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `a91ea1e` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : feat / site vitrine
 - **Objectif** : rendre le message de bonne année 2027 visible directement dans les pages (pas seulement en modale) et retirer l'icône 🚕 de la modale.
