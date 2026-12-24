@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { motion } from '../lib/motion';
+import { NewYearInlineBanner2027 } from './NewYearInlineBanner2027';
 
 const NAVY = '#0B1F33';
 
@@ -28,6 +29,7 @@ export function PageHero({ image, fallbackImage, title, subtitle, children, minH
       <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, rgba(7,20,32,0.25) 0%, rgba(7,20,32,0.55) 55%, ${NAVY} 100%)` }} />
       <div className="relative max-w-7xl mx-auto px-6 lg:px-8 w-full" style={{ paddingTop: '140px', paddingBottom: '56px' }}>
         <motion.div initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.7 }}>
+          <NewYearInlineBanner2027 />
           <h1 style={{ color: '#fff', fontSize: 'clamp(36px,5vw,60px)', fontWeight: '900', lineHeight: '1.05', marginBottom: '16px', letterSpacing: '-0.02em' }}>
             {title}
           </h1>

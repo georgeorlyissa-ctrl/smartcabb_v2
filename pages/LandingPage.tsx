@@ -5,6 +5,7 @@ import { ProfessionalFooter } from '../components/ProfessionalFooter';
 import { useLanguage } from '../contexts/LanguageContext';
 import { LanguageSelector } from '../components/LanguageSelector';
 import { useRideOrderingStatus } from '../hooks/useAdminConfig';
+import { NewYearInlineBanner2027 } from '../components/NewYearInlineBanner2027';
 
 const ChatWidget = lazy(() => import('../components/ChatWidget').then(module => ({ default: module.ChatWidget })));
 
@@ -653,6 +654,7 @@ export function LandingPage() {
         <div className="sc-hero-overlay" />
 
         <div className="sc-hero-copy">
+          <NewYearInlineBanner2027 />
           <motion.h1 className="sc-hero-title"
             initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12, duration: 0.7, ease }}>
             {language === 'fr'

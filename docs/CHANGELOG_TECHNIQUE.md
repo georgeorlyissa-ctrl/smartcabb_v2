@@ -42,6 +42,41 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-24 (125) — Site vitrine : vœux 2027 intégrés dans les pages + retrait de l'icône 🚕
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : feat / site vitrine
+- **Objectif** : rendre le message de bonne année 2027 visible directement dans les pages (pas seulement en modale) et retirer l'icône 🚕 de la modale.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `lib/new-year-2027.ts` | Constantes et helper de période de la campagne 2027 |
+| `components/NewYearInlineBanner2027.tsx` | Nouveau bandeau compact festif « Bonne année 2027 » (FR/EN), affiché dans les heros |
+| `components/NewYearGreeting2027.tsx` | Retrait de l'icône 🚕 et utilisation du helper partagé |
+| `components/PageHero.tsx` | Affiche automatiquement le bandeau de vœux dans les heros des pages vitrine |
+| `pages/LandingPage.tsx` | Affiche le bandeau de vœux dans le hero de la page d'accueil |
+
+### Description technique
+- Le bandeau inline apparaît pendant la même période que la modale (20/12/2026 → 31/01/2027) sur la page d'accueil et toutes les pages utilisant `PageHero` (`/services`, `/drivers`, `/commander`, `/reserver`, `/contact`, `/about`).
+- Style discret or/bleu nuit, responsive, sans icône voiture ; textes bilingues FR/EN.
+- La modale reste affichée une seule fois par navigateur ; le bandeau reste visible dans les pages.
+
+### Impact produit
+- Les visiteurs voient les vœux 2027 dès l'ouverture des pages vitrine, même s'ils ont déjà fermé la modale. Aucun impact sur l'application passager/chauffeur ni l'admin.
+
+### Risques & rollback
+- **Risque** : très faible ; le bandeau est dans le flux du hero, sans bloquer la navigation.
+- **Rollback** : retirer les composants / `git revert`.
+
+### Tests / vérifications
+- [x] `npm run build`
+- [x] `npx tsc --noEmit` (hors erreurs pré-existantes)
+- [ ] Vérification visuelle après déploiement Vercel
+
+---
+
 ## 2026-12-24 (124) — Site vitrine : message de vœux Bonne année 2027
 
 - **Commit** : `549a94e` (branche `main`, poussé sur `origin`)

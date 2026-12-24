@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useLocation } from '../lib/simple-router';
+import {
+  isNewYear2027Active,
+  NEW_YEAR_2027_STORAGE_KEY as STORAGE_KEY,
+} from '../lib/new-year-2027';
 
-const STORAGE_KEY = 'smartcabb_newyear_2027_seen_v1';
-const CAMPAIGN_START = new Date('2026-12-20T00:00:00').getTime();
-const CAMPAIGN_END = new Date('2027-01-31T23:59:59').getTime();
 const SHOW_ON_ROUTES = new Set([
   '/',
   '/services',
@@ -34,8 +35,7 @@ export function NewYearGreeting2027() {
 
   useEffect(() => {
     if (!SHOW_ON_ROUTES.has(pathname)) return;
-    const now = Date.now();
-    if (now < CAMPAIGN_START || now > CAMPAIGN_END) return;
+    if (!isNewYear2027Active()) return;
     try {
       if (localStorage.getItem(STORAGE_KEY) === '1') return;
     } catch (_) {}
@@ -104,7 +104,7 @@ export function NewYearGreeting2027() {
         </p>
 
         <div className="ny27-route">
-          🚕 {fr ? 'Que chaque route vous rapproche de vos rêves.' : 'May every road bring you closer to your dreams.'}
+          {fr ? 'Que chaque route vous rapproche de vos rêves.' : 'May every road bring you closer to your dreams.'}
         </div>
 
         <button type="button" className="ny27-cta" onClick={close}>
