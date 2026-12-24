@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-24 (124) — Site vitrine : message de vœux Bonne année 2027
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `549a94e` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : feat / site vitrine
 - **Objectif** : souhaiter une bonne année 2027 aux visiteurs du site de façon attractive, sans gêner l'application ni l'admin.
@@ -69,9 +69,9 @@ Assez de détail pour comprendre le code sans le relire.>
 - **Rollback** : retirer `<NewYearGreeting2027 />` de `App.tsx` ou supprimer le composant.
 
 ### Tests / vérifications
-- [ ] `npm run build`
-- [ ] Vérification visuelle desktop/mobile
-- [ ] `npx tsc --noEmit` (hors erreurs pré-existantes)
+- [x] `npm run build`
+- [ ] Vérification visuelle desktop/mobile (après déploiement Vercel)
+- [x] `npx tsc --noEmit` (hors erreurs pré-existantes)
 
 ---
 
