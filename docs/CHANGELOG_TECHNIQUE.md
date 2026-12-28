@@ -42,6 +42,53 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ---
 
+## 2026-12-29 (127) — OTP WhatsApp : intégration Meta WhatsApp Cloud API (fallback SMS EJ SMS)
+
+- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Auteur** : agent OpenCode
+- **Type** : feat / backend OTP
+- **Objectif** : utiliser Meta WhatsApp Cloud API (template AUTHENTICATION) comme fournisseur prioritaire des OTP WhatsApp, avec bascule configurable et fallback SMS EJ SMS conservé.
+
+### Fichiers touchés
+| Fichier | Nature du changement |
+|---|---|
+| `supabase/functions/make-server-2eb02e52/meta-whatsapp-core.ts` | **Nouveau** : client Meta Cloud API (config/secrets, payload template AUTHENTICATION body+bouton, envoi Graph API, signature webhook HMAC-SHA256, KV statuts) |
+| `supabase/functions/make-server-2eb02e52/whatsapp-routes.ts` | **Nouveau** : `GET/POST /whatsapp/webhook` (vérification + statuts signés) et `GET /whatsapp/config` (diagnostic app/admin) |
+| `supabase/functions/make-server-2eb02e52/otp-core.ts` | Sélection du fournisseur WhatsApp via `OTP_WHATSAPP_PROVIDER` (`auto`/`meta`/`ejsms`/`disabled`), envoi Meta puis EJ SMS |
+| `supabase/functions/make-server-2eb02e52/otp-routes.ts` | Réponse `/otp/send` enrichie de `provider: "meta" \| "ejsms"` |
+| `supabase/functions/make-server-2eb02e52/index.ts` | Montage des routes `/whatsapp` |
+| `lib/otp-service.ts` | Type `provider` optionnel côté client |
+| `docs/META_WHATSAPP_OTP.md` | **Nouveau** : guide complet (checklist Meta, template, secrets, webhook, tests, erreurs, rollback) |
+| `docs/EJSMS_INTEGRATION.md` | Mise à jour de la chaîne OTP et des limites |
+| `AGENTS.md` | Liste des secrets `META_WHATSAPP_*` et `OTP_WHATSAPP_PROVIDER` |
+
+### Description technique
+- **Envoi Meta** : `POST https://graph.facebook.com/{META_WHATSAPP_API_VERSION}/{META_WHATSAPP_PHONE_NUMBER_ID}/messages` (défaut `v27.0`), Bearer `META_WHATSAPP_ACCESS_TOKEN`, payload template `smartcabb_otp` langue `fr` avec composants `body` + `button` (`sub_type: "url"`, `index: "0"`) contenant le code (jamais journalisé), timeout 8 s.
+- **Sélection du fournisseur** : `OTP_WHATSAPP_PROVIDER` défaut `auto` → Meta si les 2 secrets d'envoi sont présents, sinon EJ SMS WhatsApp ; `ejsms` pour revenir à l'ancien canal ; `disabled` pour SMS uniquement. En cas d'échec synchrone, `/otp/send` bascule toujours sur le SMS EJ SMS (`fallback: true`).
+- **Webhook Meta** : `GET /whatsapp/webhook` renvoie `hub.challenge` si `hub.verify_token` correspond à `META_WHATSAPP_WEBHOOK_VERIFY_TOKEN` ; `POST /whatsapp/webhook` vérifie `X-Hub-Signature-256` (HMAC-SHA256 du corps brut avec `META_WHATSAPP_APP_SECRET`), filtre sur `phone_number_id`, met à jour `whatsapp_meta_msg:<wamid>` (`ACCEPTED`→`SENT`/`DELIVERED`/`READ`/`FAILED`, horodatages, `last_error`) ou écrit une trace `whatsapp_meta_status:<wamid>`. Les messages entrants sont ignorés et jamais journalisés.
+- **Diagnostic** : `GET /whatsapp/config` (bearer anon ou session, `diagnostics` admin uniquement) expose `provider`, `mode`, `metaConfigured`, `ejsmsConfigured`, `webhookConfigured` et des indicateurs de format/longueur sans aucune valeur secrète.
+- Aucun secret n'est ajouté au dépôt ; le fallback SMS existant et les quotas OTP ne changent pas.
+
+### Impact produit
+- Dès que les secrets `META_WHATSAPP_*` sont configurés dans Supabase et le template approuvé chez Meta, les OTP partent via le numéro WhatsApp de SmartCabb (Meta) au lieu du numéro mutualisé EJ SMS ; en cas d'échec, l'utilisateur reçoit toujours le code par SMS.
+- Tant que les secrets Meta ne sont pas configurés, le comportement reste identique à avant (EJ SMS WhatsApp puis SMS).
+- Le client n'a aucun changement d'UX ; la réponse API expose seulement `provider`.
+
+### Risques & rollback
+- **Risque** : template Meta non approuvé / langue ou nom différents → échec Meta puis fallback SMS automatique (coût/UX dégradés mais service maintenu).
+- **Risque** : token temporaire expiré → même fallback ; utiliser un token System User permanent.
+- **Rollback** : `OTP_WHATSAPP_PROVIDER=ejsms` (retour WhatsApp EJ SMS) ou `disabled` (SMS uniquement), sans changement de code ; sinon `git revert` + redéploiement Edge Function.
+- **Secrets à créer** : `META_WHATSAPP_ACCESS_TOKEN`, `META_WHATSAPP_PHONE_NUMBER_ID`, `META_WHATSAPP_APP_SECRET`, `META_WHATSAPP_WEBHOOK_VERIFY_TOKEN` (optionnels : `META_WHATSAPP_TEMPLATE_NAME`, `META_WHATSAPP_TEMPLATE_LANG`, `META_WHATSAPP_TEMPLATE_HAS_BUTTON`, `META_WHATSAPP_API_VERSION`, `OTP_WHATSAPP_PROVIDER`).
+
+### Tests / vérifications
+- [x] `npm run build`
+- [x] `npx tsc --noEmit` (hors erreurs pré-existantes Deno/npm des Edge Functions et `_headers/Code-component-*.tsx`)
+- [ ] Déploiement Edge Function `make-server-2eb02e52`
+- [ ] Configuration secrets Meta + template `smartcabb_otp` approuvé + webhook vérifié
+- [ ] Test OTP réel Meta + contrôle webhook `delivered` + test fallback SMS
+
+---
+
 ## 2026-12-24 (126) — Site vitrine : bandeau de vœux 2027 embelli
 
 - **Commit** : `1333e66` (branche `main`, poussé sur `origin`)

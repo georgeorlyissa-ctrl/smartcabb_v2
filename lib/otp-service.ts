@@ -3,8 +3,8 @@ import { projectId, publicAnonKey } from '../utils/supabase/info';
 /**
  * 🔐 SERVICE OTP CLIENT - SMARTCABB
  * Envoie et vérifie les codes OTP via le backend (/otp/send, /otp/verify)
- * Canal : WhatsApp via EJ SMS puis fallback SMS (EJSARL)
- * @version 2.1.0
+ * Canal : WhatsApp (Meta Cloud API prioritaire, sinon EJ SMS) puis fallback SMS EJ SMS
+ * @version 2.2.0
  */
 
 const OTP_API_URL = `https://${projectId}.supabase.co/functions/v1/make-server-2eb02e52/otp`;
@@ -15,6 +15,7 @@ export type OTPChannel = 'auto' | 'sms' | 'whatsapp';
 export interface SendOTPResult {
   success: boolean;
   channel?: 'sms' | 'whatsapp';
+  provider?: 'meta' | 'ejsms';
   fallback?: boolean;
   message?: string;
   error?: string;
@@ -61,6 +62,7 @@ export async function sendOTPCode(
     return {
       success: true,
       channel: data.channel,
+      provider: data.provider,
       fallback: Boolean(data.fallback),
       message: data.message,
     };

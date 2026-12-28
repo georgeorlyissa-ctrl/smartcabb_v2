@@ -3,17 +3,20 @@
 > **Fournisseur** : EJ SMS v1.1 (EJSARL) — <https://api.ejsarl.cd>
 > **Authentification** : OAuth 2.0 `client_credentials`, realm `ej-sms`
 > **Remplace** : Africa's Talking (SMS + WhatsApp) et Twilio
-> **Dernière mise à jour** : 2026-12-15
+> **Dernière mise à jour** : 2026-12-29
 
 ---
 
 ## 1. Vue d'ensemble
 
-EJ SMS est le **fournisseur unique** de SmartCabb pour les SMS et les OTP WhatsApp :
+EJ SMS (EJSARL) reste le fournisseur des **SMS** (OTP en secours, réservations, admin, SOS)
+et l'ancien fournisseur **WhatsApp OTP**. Depuis le 2026-12-29, les OTP WhatsApp passent en
+priorité par **Meta WhatsApp Cloud API** (voir `docs/META_WHATSAPP_OTP.md`) ; EJ SMS WhatsApp
+reste disponible via `OTP_WHATSAPP_PROVIDER=ejsms` et le SMS reste le fallback systématique :
 
 | Usage | Avant | Après |
 |---|---|---|
-| OTP (inscription, reset, login) | WhatsApp AT puis fallback SMS AT | **WhatsApp EJ SMS puis fallback SMS EJ SMS** |
+| OTP (inscription, reset, login) | WhatsApp AT puis fallback SMS AT | **WhatsApp Meta Cloud API (prioritaire, configurable) puis fallback SMS EJ SMS** |
 | Confirmation de réservation | WhatsApp AT puis fallback SMS AT | **SMS EJ SMS** |
 | Notifications / SMS admin | Africa's Talking | **EJ SMS** |
 | Canal WhatsApp | Africa's Talking WhatsApp API | **WhatsApp EJ SMS** (guide API v1.1 §XII) |
@@ -170,10 +173,15 @@ POST https://api.ejsarl.cd/sms/whatsapp/otp
 
 Chaîne OTP SmartCabb (`POST /otp/send`) :
 
-1. `channel: "auto"` (défaut) ou `"whatsapp"` → tentative WhatsApp ;
-2. en cas d'échec (`FAILED`, solde vide, réseau, numéro sans WhatsApp) → **fallback SMS EJ SMS** ;
+1. `channel: "auto"` (défaut) ou `"whatsapp"` → tentative WhatsApp :
+   - `OTP_WHATSAPP_PROVIDER=auto` (défaut) : **Meta WhatsApp Cloud API** si configuré, sinon EJ SMS WhatsApp ;
+   - `meta` : Meta uniquement ; `ejsms` : EJ SMS WhatsApp uniquement ; `disabled` : aucun WhatsApp ;
+2. en cas d'échec (`FAILED`, solde vide, réseau, timeout, numéro sans WhatsApp) → **fallback SMS EJ SMS** ;
 3. `channel: "sms"` → SMS uniquement ;
-4. réponse : `{ success, channel: "whatsapp"|"sms", fallback, message }`.
+4. réponse : `{ success, channel: "whatsapp"|"sms", provider?: "meta"|"ejsms", fallback, message }`.
+
+Détail de l'intégration Meta (secrets, template `AUTHENTICATION`, webhook statuts,
+diagnostic, rollback) : `docs/META_WHATSAPP_OTP.md`.
 
 ---
 
@@ -234,8 +242,10 @@ Chaque envoi écrit `sms_log:<id ou reference>` :
 | Fichier | Rôle |
 |---|---|
 | `supabase/functions/make-server-2eb02e52/ej-sms-core.ts` | Client EJ SMS (token, SMS, WhatsApp OTP, soldes, signature, `toMsisdn`) |
+| `supabase/functions/make-server-2eb02e52/meta-whatsapp-core.ts` | Client Meta WhatsApp Cloud API (OTP template, signature webhook, KV statuts) |
+| `supabase/functions/make-server-2eb02e52/whatsapp-routes.ts` | Webhook Meta `/whatsapp/webhook` + diagnostic `/whatsapp/config` |
 | `supabase/functions/make-server-2eb02e52/sms-routes.ts` | Routes `/sms/*` + webhook DLR |
-| `supabase/functions/make-server-2eb02e52/otp-core.ts` / `otp-routes.ts` | OTP WhatsApp puis fallback SMS |
+| `supabase/functions/make-server-2eb02e52/otp-core.ts` / `otp-routes.ts` | OTP WhatsApp (Meta prioritaire, sinon EJ SMS) puis fallback SMS |
 | `supabase/functions/make-server-2eb02e52/reservation-routes.ts` | Confirmation de réservation par SMS |
 | `supabase/functions/make-server-2eb02e52/admin-routes.ts` | `/sms/balance` (crédits + usage), `smsProvider: "ejsms"` |
 | `supabase/functions/make-server-2eb02e52/config-routes.ts` | `smsProvider: "ejsms"` par défaut |
@@ -298,8 +308,9 @@ curl -X POST "https://zaerjqchzqmcxqblkfkg.supabase.co/functions/v1/make-server-
 
 ## 12. Limites connues
 
-- Pas de fallback multi-fournisseur : EJ SMS est l'unique fournisseur SMS/WhatsApp (décision produit).
-- WhatsApp : messages uniquement via modèles approuvés, expéditeur = numéro WhatsApp d'EJ SARL, crédits distincts des SMS.
+- SMS : EJ SMS est l'unique fournisseur SMS (décision produit).
+- WhatsApp OTP : Meta WhatsApp Cloud API prioritaire (template `AUTHENTICATION` approuvé), EJ SMS WhatsApp en secours/configurable ; fallback SMS EJ SMS systématique en cas d'échec synchrone.
+- WhatsApp EJ SMS : messages uniquement via modèles approuvés, expéditeur = numéro WhatsApp d'EJ SARL, crédits distincts des SMS.
 - Pas de webhook WhatsApp : statut via `/sms/whatsapp/status/<reference>`.
 - Pas d'envoi programmé ni de bulk utilisé par SmartCabb (l'API le permet).
 - La longueur du message n'est pas tronquée automatiquement : au-delà de 160 caractères GSM-7, le SMS est facturé en plusieurs crédits.

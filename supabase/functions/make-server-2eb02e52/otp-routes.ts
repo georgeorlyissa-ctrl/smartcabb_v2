@@ -1,8 +1,8 @@
 /**
  * 🔐 ROUTES OTP - SMARTCABB
- * POST /otp/send   — Envoyer un code OTP par SMS via EJ SMS
+ * POST /otp/send   — Envoyer un code OTP par WhatsApp (Meta Cloud API puis EJ SMS) avec fallback SMS EJ SMS
  * POST /otp/verify — Vérifier le code OTP et obtenir un jeton de vérification
- * @version 2.0.0
+ * @version 2.1.0
  */
 
 import { Hono } from "npm:hono";
@@ -167,6 +167,7 @@ app.post("/send", async (c) => {
     const code = await createOTP(normalized, purpose as string);
 
     // WhatsApp d'abord (auto/whatsapp), puis SMS en secours systématique.
+    // Fournisseur WhatsApp : Meta Cloud API prioritaire (OTP_WHATSAPP_PROVIDER=auto|meta|ejsms|disabled).
     // Le canal SMS seul reste disponible avec channel="sms".
     const tryWhatsApp = requestedChannel === "auto" || requestedChannel === "whatsapp";
     let whatsappError = "";
@@ -177,6 +178,7 @@ app.post("/send", async (c) => {
         return c.json({
           success: true,
           channel: "whatsapp",
+          provider: wa.provider,
           message: "Code envoyé par WhatsApp",
         });
       }
