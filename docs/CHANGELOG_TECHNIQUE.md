@@ -44,7 +44,7 @@ Assez de détail pour comprendre le code sans le relire.>
 
 ## 2026-12-29 (127) — OTP WhatsApp : intégration Meta WhatsApp Cloud API (fallback SMS EJ SMS)
 
-- **Commit** : `à venir` (branche `main`, poussé sur `origin`)
+- **Commit** : `d751cab` (branche `main`, poussé sur `origin`)
 - **Auteur** : agent OpenCode
 - **Type** : feat / backend OTP
 - **Objectif** : utiliser Meta WhatsApp Cloud API (template AUTHENTICATION) comme fournisseur prioritaire des OTP WhatsApp, avec bascule configurable et fallback SMS EJ SMS conservé.
@@ -83,7 +83,7 @@ Assez de détail pour comprendre le code sans le relire.>
 ### Tests / vérifications
 - [x] `npm run build`
 - [x] `npx tsc --noEmit` (hors erreurs pré-existantes Deno/npm des Edge Functions et `_headers/Code-component-*.tsx`)
-- [ ] Déploiement Edge Function `make-server-2eb02e52`
+- [x] Déploiement Edge Function `make-server-2eb02e52` effectué ; `/whatsapp/config` répond `provider: "ejsms"`, `metaConfigured: false`, `webhookConfigured: false` (comportement actuel préservé), webhook non signé → 401, verify_token invalide → 403
 - [ ] Configuration secrets Meta + template `smartcabb_otp` approuvé + webhook vérifié
 - [ ] Test OTP réel Meta + contrôle webhook `delivered` + test fallback SMS
 
