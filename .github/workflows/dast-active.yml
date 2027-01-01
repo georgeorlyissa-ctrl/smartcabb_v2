@@ -52,7 +52,7 @@ jobs:
           fi
 
       - name: ZAP Full Scan
-        uses: zaproxy/action-full-scan@v0.12.0
+        uses: zaproxy/action-full-scan@v0.13.0
         with:
           target: ${{ inputs.target }}
           # En-tête d'authentification complet, ex. "Bearer eyJ..." ou "Cookie: ..."
